@@ -92,7 +92,9 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
      la même collection déjà dans la liste et aux prochaines. « Preset d'origine » revient au réglage par défaut ;
    - **bibliothèque** : chaque image posée sur une photo que tu enregistres y est gardée automatiquement, avec son
      recadrage, son détourage, sa gomme et ses réglages (une seule fois par image : un même fichier n'est jamais dupliqué,
-     et le réajouter récupère ses réglages). Touche une image de la bibliothèque pour la réutiliser, touche son nom pour
+     et le réajouter récupère ses réglages). Pour la garder tout de suite, sans attendre d'enregistrer une photo :
+     « Valider et garder » (« Garder » sur petit écran) dans « Ajuster l'image ». Une image déjà dans la bibliothèque
+     y est mise à jour à chaque « Valider ». Touche une image de la bibliothèque pour la réutiliser, touche son nom pour
      la renommer, cherche par nom (sans tenir compte des accents ni des majuscules).
      La bibliothèque vit dans l'app, sur l'appareil. « Sauvegarder dans Fichiers » en fait une copie (un fichier .json)
      à ranger dans le dossier de ton choix (Partager → Enregistrer dans Fichiers) ; « Restaurer une sauvegarde » la recharge.

@@ -1044,6 +1044,7 @@ function openEditor(id) {
   ed.pointers.clear();
   $('#ed-name').value = baseName(r.name);
   $('#ed-face').hidden = !r.face;
+  $('#ed-keep').hidden = !!state.libError || !r.hash || !!libItem(r.hash);
   $('#ed-tol').value = ed.bg.tol;
   $('#editor').hidden = false;
   document.body.style.overflow = 'hidden';
@@ -1250,7 +1251,7 @@ async function setEditorBg(mode, tol) {
   const token = ++ed.token;
   const r = ed.r;
   $('#ed-status').textContent = BG_LABELS[mode] + (mode !== 'flat' ? ' (le premier usage charge le modèle)' : '');
-  $('#ed-ok').disabled = true;
+  $('#ed-ok').disabled = $('#ed-keep').disabled = true;
   try {
     await nextFrame();
     const cut = await BG.cut(r.src, mode, ed.bg.tol);
@@ -1265,14 +1266,17 @@ async function setEditorBg(mode, tol) {
     ed.bg.mode = 'none'; ed.cut = null;
     syncEditorControls();
   } finally {
-    if (token === ed.token) $('#ed-ok').disabled = false;
+    if (token === ed.token) $('#ed-ok').disabled = $('#ed-keep').disabled = false;
   }
   drawEditor();
 }
 
-function applyEditor() {
+// keep : « Valider et garder » met aussi l'image dans la bibliothèque sans attendre l'enregistrement d'une photo.
+// Une image déjà dans la bibliothèque y est mise à jour à chaque validation.
+function applyEditor(keep = false) {
   const r = ed.r;
   if (!r) return;
+  const inLib = !!libItem(r.hash);
   r.crop = { ...ed.crop };
   r.cropEdited = true;
   r.bg = { ...ed.bg };
@@ -1291,6 +1295,12 @@ function applyEditor() {
   updatePreview(r);
   closeEditor();
   renderRepls(); renderGroups(); scheduleRender();
+  if (keep || inLib) {
+    libSave(r).then((added) => {
+      if (added === true) toast(`« ${baseName(r.name)} » gardée dans la bibliothèque.`);
+      else if (added === false) toast(`« ${baseName(r.name)} » mise à jour dans la bibliothèque.`);
+    });
+  }
 }
 
 (function wireEditor() {
@@ -1431,7 +1441,8 @@ function applyEditor() {
   });
   $('#ed-msave').addEventListener('click', saveModel);
   $('#ed-cancel').addEventListener('click', closeEditor);
-  $('#ed-ok').addEventListener('click', applyEditor);
+  $('#ed-ok').addEventListener('click', () => applyEditor(false));
+  $('#ed-keep').addEventListener('click', () => applyEditor(true));
   window.addEventListener('resize', () => { if (ed.r) drawEditor(); });
 })();
 
@@ -2269,7 +2280,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v14', built: '2026-11-25T12:27:50Z' };
+const APP_VERSION = { version: 'pfp-v15', built: '2026-12-01T23:27:31Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
