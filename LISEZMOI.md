@@ -48,7 +48,7 @@ que la vérification est impossible.
 Pour publier : `python nouvelle-version.py` (numéro + date/heure dans sw.js, app.js et version.json), puis commit et push.
 
 Index des collections (dans `data/`, à refaire de temps en temps puis publier) :
-- `python index-smb3.py` : SMB Gen3, lu sur la blockchain Solana (RPC public). À relancer quand de nouveaux tonneaux sont ouverts.
+- `python index-smb3.py` : SMB Gen3, lu sur la blockchain Solana (RPC public), puis l’image de chaque singe (≈ 10 min, reprend là où il s’est arrêté). À relancer quand de nouveaux tonneaux sont ouverts.
 - `python index-mayc.py` : MAYC, via l'API NFT d'Alchemy (clé publique « demo »). L'API officielle MAYC est derrière Cloudflare.
 - `python index-smb2.py` : SMB Gen2, lu sur Arweave (collection figée, une fois suffit ; reprend là où il s'est arrêté). Un singe absent de l'index est quand même trouvé, en passant par le manifeste Arweave (plus lent).
 
@@ -83,7 +83,7 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
      | BAYC | 0 à 9999 | métadonnées IPFS, puis image IPFS |
      | MAYC | 0 à 30007 (≈ 19 500 existent) | index `data/mayc/` (numéro → image IPFS) |
      | SMB Gen2 | 1 à 5000 | index `data/smb2.json` (numéro → image Arweave) |
-     | SMB Gen3 | 1 à 15000 (≈ 8 300 révélés) | index `data/smb3.json` (numéro → métadonnées Irys), puis image |
+     | SMB Gen3 | 1 à 15000 (≈ 8 300 révélés) | index `data/smb3.json` (numéro → image Irys ; repli sur le CDN d’images de Magic Eden si le réseau bloque datasprite-cdn.com) |
 
      Les SMB (pixel art) sont agrandis sans flou. Les boutons « Lil bleu », « Lil rose » et « Big classique » ajoutent
      des penguins sans chapeau ni accessoire (les Big n'existent pas en bleu).

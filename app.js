@@ -1922,8 +1922,12 @@ const PUDGY = {
       const idx = await loadIndex('data/smb3.json');
       const id = idx.meta[n];
       if (!id) throw new Error('pas dans l\'index (tonneau pas encore ouvert ?)');
-      const meta = await firstOk([/^https?:/.test(id) ? id : idx.base + id], readJson);
-      return pixelUp(await firstOk([meta.image], readImage));
+      // Irys redirige vers *.datasprite-cdn.com, que certains réseaux / VPN ne résolvent pas :
+      // repli sur le CDN d'images de Magic Eden (même PNG, au pixel près).
+      const viaMe = (u) => 'https://img-cdn.magiceden.dev/rs:fit:0:0:0:0/plain/' + u;
+      let img = idx.image && idx.image[n] ? idx.base + idx.image[n] : null;
+      if (!img) img = (await firstOk([/^https?:/.test(id) ? id : idx.base + id], readJson)).image;
+      return pixelUp(await firstOk([img, viaMe(img)], readImage));
     },
     preset: presetOf({ cx: 0.5, cy: 0.5, size: 0.84 }, { vx: 0.5, vy: 0.79, open: 178, round: 0 }, 6),
   },
@@ -2280,7 +2284,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v15', built: '2026-12-01T23:27:31Z' };
+const APP_VERSION = { version: 'pfp-v16', built: '2026-12-02T00:12:51Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
