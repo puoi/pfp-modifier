@@ -114,6 +114,11 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
    « Ne pas remplacer ce visage » pour le laisser intact sur cette photo.
    **Visage non détecté** : « + Visage » (ou le bouton « + Visage » sous une photo sans visage) puis choisis l'image ;
    elle se pose au centre de la vue, à régler comme les autres. Elle rejoint la personne qui a déjà cette image
-   (sinon une nouvelle personne). « Supprimer ce visage ajouté » pour l'enlever.
+   (sinon une nouvelle personne).
+   **Supprimer, ordre, historique** : la corbeille (ou Suppr) enlève l'image du visage sélectionné : un visage ajouté
+   à la main disparaît, un visage détecté retrouve son visage d'origine. « ⬆ Devant » / « ⬇ Derrière » passent l'image
+   devant / derrière les autres images qui la chevauchent. **Maintenir** le doigt sur une image (clic droit à la souris)
+   ouvre un menu avec ces trois actions. « ↶ Retour » / « Avancer ↷ » (Ctrl+Z / Ctrl+Y) annulent et rétablissent
+   chaque modification faite depuis l'ouverture de « Ajuster ».
 
 Des photos ajoutées plus tard sont rattachées aux personnes existantes sans perdre tes corrections.

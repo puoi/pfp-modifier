@@ -531,9 +531,12 @@ const fadjOf = (f) => f.adj || NO_FADJ;
 const effShape = (r) => (r.style.shape === 'global' ? state.settings.shape : r.style.shape);
 const effOutline = (r) => (r.style.outline === 'global' ? state.settings.outline : r.style.outline === 'on');
 const hasRepl = (p) => state.faces.some((f) => f.photoId === p.id && replFor(f));
+// Ordre d'empilement des visages d'une photo : z croissant = du fond vers le devant (à z égal, ordre de la liste)
+const byZ = (a, b) => (a.z || 0) - (b.z || 0);
+const photoFaces = (pid) => state.faces.filter((f) => f.photoId === pid).sort(byZ);
 function photoSig(p) {
   const st = state.settings;
-  const parts = state.faces.filter((f) => f.photoId === p.id).map((f) => {
+  const parts = photoFaces(p.id).map((f) => {
     const r = replFor(f), a = fadjOf(f);
     if (!r || a.hidden) return '';
     return `${f.id}:${r.id}:${r.rev}:${a.dx.toFixed(4)}:${a.dy.toFixed(4)}:${a.k.toFixed(4)}:${a.rot.toFixed(4)}:${a.flip ? 1 : 0}`;
@@ -585,8 +588,8 @@ function drawFace(ctx, f, r, k) {
   ctx.restore();
 }
 function drawFaces(ctx, p, k) {
-  for (const f of state.faces) {
-    if (f.photoId !== p.id || fadjOf(f).hidden) continue;
+  for (const f of photoFaces(p.id)) {
+    if (fadjOf(f).hidden) continue;
     const r = replFor(f);
     if (r) drawFace(ctx, f, r, k);
   }
@@ -720,7 +723,9 @@ function closeViewer() {
 }
 
 /* ---------- Ajustement visage par visage sur la photo finale ---------- */
-const fx = { on: false, base: null, k: 1, sel: null, pointers: new Map(), mode: null, moved: false, view: { z: 1, x: 0, y: 0 } };
+const fx = { on: false, base: null, k: 1, sel: null, pointers: new Map(), mode: null, moved: false, view: { z: 1, x: 0, y: 0 },
+  undo: [], redo: [], pushed: false, sliding: false, wheelT: 0, hold: null, start: null };
+const FX_HIST = 100, FX_HOLD_MS = 500;
 const FX_ZMAX = 6, FX_ZMIN = 0.5;
 const FX_MARGIN = 0.15; // on peut amener au centre de l'écran tout point de la photo, et un peu au-delà des bords
 // Vue zoomée : un point b de la photo s'affiche en (b - view) * z, en px canvas.
@@ -764,14 +769,95 @@ function setFxMode(on) {
   $('#fx-bar').hidden = !on;
   if (!on) { fx.base = null; fx.sel = null; fx.pointers.clear(); }
   fx.view = { z: 1, x: 0, y: 0 }; fx.mode = null;
+  fx.undo = []; fx.redo = [];
+  fxCancelHold(); fxCloseMenu();
 }
-const fxFaces = () => state.faces.filter((f) => f.photoId === viewer.photo.id && replFor(f));
+const fxFaces = () => photoFaces(viewer.photo.id).filter((f) => replFor(f));
+
+/* Annuler / rétablir : instantané des visages de la photo (réglages, ordre, visages ajoutés ou supprimés) */
+function fxSnap() {
+  const pid = viewer.photo.id, faces = state.faces.filter((f) => f.photoId === pid);
+  const gids = new Set(faces.map((f) => f.groupId));
+  return {
+    pid, count: viewer.photo.faceCount,
+    faces: faces.map((f) => ({ f, adj: f.adj ? { ...f.adj } : null, z: f.z, groupId: f.groupId })),
+    groups: state.groups.filter((g) => gids.has(g.id)),
+  };
+}
+function fxPush() {
+  if (!viewer.photo) return;
+  fx.undo.push(fxSnap());
+  if (fx.undo.length > FX_HIST) fx.undo.shift();
+  fx.redo = [];
+  syncFxHist();
+}
+function fxApply(s) {
+  const p = state.photos.find((x) => x.id === s.pid);
+  if (!p) return;
+  const before = state.faces.filter((f) => f.photoId === s.pid).length;
+  for (const it of s.faces) { it.f.adj = it.adj ? { ...it.adj } : null; it.f.z = it.z; it.f.groupId = it.groupId; }
+  state.faces = state.faces.filter((f) => f.photoId !== s.pid).concat(s.faces.map((it) => it.f));
+  for (const g of s.groups) if (!state.groups.includes(g)) state.groups.push(g);
+  cleanupGroups();
+  p.faceCount = s.count;
+  if (fx.sel && !state.faces.includes(fx.sel)) fx.sel = null;
+  if (before !== s.faces.length) renderAll();
+  syncFx(); drawFx();
+}
+function fxUndo() { if (!fx.undo.length) return; fxCloseMenu(); fx.redo.push(fxSnap()); fxApply(fx.undo.pop()); }
+function fxRedo() { if (!fx.redo.length) return; fxCloseMenu(); fx.undo.push(fxSnap()); fxApply(fx.redo.pop()); }
+function syncFxHist() {
+  $('#fx-undo').disabled = !fx.undo.length;
+  $('#fx-redo').disabled = !fx.redo.length;
+}
+// Avancer (+1) / reculer (-1) d'un cran le visage f parmi ceux de la photo
+function fxRestack(f, dir) {
+  const list = fxFaces(), i = list.indexOf(f), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  fxPush();
+  list.splice(i, 1); list.splice(j, 0, f);
+  list.forEach((x, n) => { x.z = n; });
+  syncFx(); drawFx();
+}
+// Corbeille : un visage ajouté à la main est retiré ; un visage détecté retrouve son visage d'origine
+function fxDelete(f) {
+  if (!f) return;
+  if (!f.manual && fadjOf(f).hidden) return;
+  fxPush();
+  fxCloseMenu();
+  if (f.manual) { removeManualFace(f); toast('Image supprimée'); return; }
+  if (!f.adj) f.adj = { ...NO_FADJ };
+  f.adj.hidden = true;
+  fx.sel = null;
+  syncFx(); drawFx();
+  toast('Image retirée : visage d\'origine remis');
+}
+/* Appui long sur une image : menu */
+function fxCancelHold() { if (fx.hold) { clearTimeout(fx.hold); fx.hold = null; } }
+function fxOpenMenu(f, x, y) {
+  fxCancelHold();
+  fx.sel = f; syncFx(); drawFx();
+  const m = $('#fx-menu'), list = fxFaces(), i = list.indexOf(f);
+  $('#fxm-front').disabled = i < 0 || i === list.length - 1;
+  $('#fxm-back').disabled = i <= 0;
+  $('#fxm-del').disabled = !f.manual && fadjOf(f).hidden;
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight, pad = 8;
+  let top = y - h - 18;
+  if (top < pad) top = y + 18;
+  m.style.left = Math.min(window.innerWidth - w - pad, Math.max(pad, x - w / 2)) + 'px';
+  m.style.top = Math.min(window.innerHeight - h - pad, Math.max(pad, top)) + 'px';
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+function fxCloseMenu() { const m = $('#fx-menu'); if (m) m.hidden = true; }
 const readyRepls = () => state.repls.filter((r) => r.ready && !r.error && (r.preview || r.thumb));
 const canFx = (p) => hasRepl(p) || readyRepls().length > 0;
 // Ajoute à la main un visage que la détection a manqué, au centre de la vue, avec l'image r.
 function addManualFace(r) {
   const p = viewer.photo, cv = $('#viewer-canvas'), v = fx.view;
   if (!p || !fx.base) return;
+  fxPush();
+  const top = fxFaces().reduce((m, x) => Math.max(m, x.z || 0), 0);
   const sizes = state.faces.filter((f) => f.photoId === p.id && f.groupId !== 'ignored').map((f) => Math.max(f.box.w, f.box.h)).sort((a, b) => a - b);
   // taille : celle des autres visages de la photo, sinon environ 1/7 de la photo (et adaptée au zoom)
   let size = sizes.length ? sizes[sizes.length >> 1] : Math.min(p.w, p.h) / 7;
@@ -782,7 +868,7 @@ function addManualFace(r) {
   const f = {
     id: nid('f'), photoId: p.id, manual: true,
     box: { x: cx - size / 2, y: cy - size / 2, w: size, h: size },
-    angle: 0, desc: null, groupId: g.id,
+    angle: 0, desc: null, groupId: g.id, z: top + 1,
     thumb: squareThumb(fx.base, cx * fx.k, cy * fx.k, size * fx.k * 1.35, 128),
   };
   state.faces.push(f);
@@ -866,11 +952,15 @@ function syncFx() {
   const f = fx.sel, a = f ? fadjOf(f) : null;
   $('#fx-controls').style.visibility = f ? '' : 'hidden';
   $('#fx-hint').textContent = f
-    ? 'Sur le visage : glisse pour déplacer, pince pour la taille et l\'angle. Ailleurs : pince pour zoomer, glisse pour te déplacer (même au-delà des bords). Ce qui dépasse de la photo est coupé.'
+    ? 'Sur le visage : glisse pour déplacer, pince pour la taille et l\'angle, appui long pour le menu. Ailleurs : pince pour zoomer, glisse pour te déplacer (même au-delà des bords). Ce qui dépasse de la photo est coupé.'
     : (fxFaces().length ? 'Touche un visage remplacé pour le régler. Pince en dehors des visages pour zoomer. ' : '')
       + 'Un visage manque ? « + Visage » puis choisis l\'image.';
-  $('#fx-remove').hidden = !(f && f.manual);
+  syncFxHist();
   if (!f) return;
+  const list = fxFaces(), i = list.indexOf(f);
+  $('#fx-front').disabled = i < 0 || i === list.length - 1;
+  $('#fx-back').disabled = i <= 0;
+  $('#fx-del').disabled = !f.manual && a.hidden;
   $('#fx-size').value = Math.log2(a.k);
   $('#fx-size-out').textContent = Math.round(a.k * 100) + ' %';
   const deg = Math.round((a.rot * 180) / Math.PI);
@@ -897,13 +987,14 @@ function fxPoint(e) {
   return { x: s.x / v.z + v.x, y: s.y / v.z + v.y };
 }
 function fxHit(pt) {
-  let best = null, bd = Infinity;
-  for (const f of fxFaces()) {
+  let best = null, bd = Infinity, top = null;
+  for (const f of fxFaces()) { // du fond vers le devant
     const g = faceGeom(f, replFor(f), fx.k);
     const d = Math.hypot(pt.x - g.x, pt.y - g.y);
+    if (d < g.s * 0.45) top = f;
     if (d < g.s * 0.6 && d < bd) { bd = d; best = f; }
   }
-  return best;
+  return top || best;
 }
 async function finishFx() {
   const p = viewer.photo;
@@ -938,12 +1029,25 @@ async function finishFx() {
       // Le premier doigt décide : sur un visage = régler ce visage, ailleurs = zoomer / se déplacer dans la photo.
       const hit = fxHit(pt);
       fx.mode = hit ? 'face' : 'view';
-      fx.moved = false;
+      fx.moved = false; fx.pushed = false;
+      fx.start = { x: e.clientX, y: e.clientY };
+      fxCloseMenu();
       if (hit && hit !== fx.sel) { fx.sel = hit; syncFx(); drawFx(); }
-    }
+      // maintenir le doigt sur une image (sans bouger) ouvre le menu
+      fxCancelHold();
+      if (hit) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxOpenMenu(hit, fx.start.x, fx.start.y); }, FX_HOLD_MS);
+    } else { fxCancelHold(); if (fx.mode === 'menu') fx.mode = null; }
+  });
+  cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!fx.base) return;
+    const hit = fxHit(fxPoint(e));
+    if (hit) { fx.mode = 'menu'; fxOpenMenu(hit, e.clientX, e.clientY); }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!fx.pointers.has(e.pointerId)) return;
+    if (fx.hold && fx.start && Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 8) fxCancelHold();
+    if (fx.mode === 'menu' || fx.hold) return; // pas de déplacement tant que l'appui long n'est pas tranché
     if (fx.mode === 'view') {
       const before = [...fx.pointers.values()].map((p) => p.s);
       fx.pointers.get(e.pointerId).s = fxScreen(e);
@@ -971,6 +1075,7 @@ async function finishFx() {
     fx.pointers.set(e.pointerId, { ...fxPoint(e), s: fxScreen(e) });
     const after = [...fx.pointers.values()];
     const fs = Math.max(fx.sel.box.w, fx.sel.box.h) * fx.k;
+    if (!fx.pushed) { fxPush(); fx.pushed = true; }
     editAdj(fx.sel, (a) => {
       if (after.length === 1) {
         a.dx += (after[0].x - before[0].x) / fs; a.dy += (after[0].y - before[0].y) / fs;
@@ -986,6 +1091,7 @@ async function finishFx() {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => cv.addEventListener(t, (e) => {
     if (!fx.pointers.has(e.pointerId)) return;
     fx.pointers.delete(e.pointerId);
+    fxCancelHold();
     // simple toucher hors d'un visage (sans glisser) : désélectionne
     if (!fx.pointers.size && fx.mode === 'view' && !fx.moved && t === 'pointerup' && fx.sel) { fx.sel = null; syncFx(); drawFx(); }
     if (!fx.pointers.size) fx.mode = null;
@@ -995,18 +1101,32 @@ async function finishFx() {
     e.preventDefault();
     const hit = fxHit(fxPoint(e));
     // molette sur le visage sélectionné = sa taille ; ailleurs (ou pincement du trackpad) = zoom de la photo
-    if (hit && hit === fx.sel && !e.ctrlKey) editAdj(fx.sel, (a) => { a.k *= Math.exp(-e.deltaY * 0.0015); });
+    if (hit && hit === fx.sel && !e.ctrlKey) {
+      if (Date.now() - fx.wheelT > 600) fxPush(); // un coup de molette continu = une seule étape à annuler
+      fx.wheelT = Date.now();
+      editAdj(fx.sel, (a) => { a.k *= Math.exp(-e.deltaY * 0.0015); });
+    }
     else { const s = fxScreen(e); fxZoomAt(fx.view.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), s.x, s.y); }
   }, { passive: false });
   $('#fx-zoom-in').addEventListener('click', () => fxZoomCenter(1.6));
   $('#fx-zoom-minus').addEventListener('click', () => fxZoomCenter(1 / 1.6));
   $('#fx-zoom-fit').addEventListener('click', () => { fx.view = { z: 1, x: 0, y: 0 }; syncFxZoom(); drawFx(); });
-  $('#fx-size').addEventListener('input', (e) => { if (fx.sel) editAdj(fx.sel, (a) => { a.k = Math.pow(2, +e.target.value); }); });
-  $('#fx-rot').addEventListener('input', (e) => { if (fx.sel) editAdj(fx.sel, (a) => { a.rot = (+e.target.value * Math.PI) / 180; }); });
-  $('#fx-flip').addEventListener('click', () => { if (fx.sel) editAdj(fx.sel, (a) => { a.flip = !a.flip; }); });
-  $('#fx-hide').addEventListener('click', () => { if (fx.sel) editAdj(fx.sel, (a) => { a.hidden = !a.hidden; }); });
-  $('#fx-reset').addEventListener('click', () => { if (fx.sel) { fx.sel.adj = null; syncFx(); drawFx(); } });
-  $('#fx-remove').addEventListener('click', () => { if (fx.sel && fx.sel.manual) removeManualFace(fx.sel); });
+  const slide = () => { if (!fx.sliding) { fxPush(); fx.sliding = true; } }; // un glissement de curseur = une étape
+  ['#fx-size', '#fx-rot'].forEach((id) => $(id).addEventListener('change', () => { fx.sliding = false; }));
+  $('#fx-size').addEventListener('input', (e) => { if (fx.sel) { slide(); editAdj(fx.sel, (a) => { a.k = Math.pow(2, +e.target.value); }); } });
+  $('#fx-rot').addEventListener('input', (e) => { if (fx.sel) { slide(); editAdj(fx.sel, (a) => { a.rot = (+e.target.value * Math.PI) / 180; }); } });
+  $('#fx-flip').addEventListener('click', () => { if (fx.sel) { fxPush(); editAdj(fx.sel, (a) => { a.flip = !a.flip; }); } });
+  $('#fx-hide').addEventListener('click', () => { if (fx.sel) { fxPush(); editAdj(fx.sel, (a) => { a.hidden = !a.hidden; }); } });
+  $('#fx-reset').addEventListener('click', () => { if (fx.sel && fx.sel.adj) { fxPush(); fx.sel.adj = null; syncFx(); drawFx(); } });
+  $('#fx-del').addEventListener('click', () => fxDelete(fx.sel));
+  $('#fx-front').addEventListener('click', () => { if (fx.sel) fxRestack(fx.sel, 1); });
+  $('#fx-back').addEventListener('click', () => { if (fx.sel) fxRestack(fx.sel, -1); });
+  $('#fx-undo').addEventListener('click', fxUndo);
+  $('#fx-redo').addEventListener('click', fxRedo);
+  $('#fxm-front').addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, 1); });
+  $('#fxm-back').addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, -1); });
+  $('#fxm-del').addEventListener('click', () => fxDelete(fx.sel));
+  document.addEventListener('pointerdown', (e) => { if (!$('#fx-menu').hidden && !e.target.closest('#fx-menu, #viewer-canvas')) fxCloseMenu(); });
   $('#fx-add').addEventListener('click', () => {
     const pick = $('#fx-add-pick');
     if (!readyRepls().length) { toast('Ajoute d\'abord une image de remplacement (étape 1).'); return; }
@@ -2261,6 +2381,13 @@ $('#viewer-save').addEventListener('click', async () => {
   await deliver([viewer.fullFile]);
 });
 document.addEventListener('keydown', (e) => {
+  if (fx.on && $('#editor').hidden) {
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); fxRedo(); return; }
+    if (mod && k === 'z') { e.preventDefault(); fxUndo(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && fx.sel && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); fxDelete(fx.sel); return; }
+    if (e.key === 'Escape' && !$('#fx-menu').hidden) { fxCloseMenu(); return; }
+  }
   if (e.key !== 'Escape') return;
   if (!$('#editor').hidden) closeEditor();
   else if (fx.on) finishFx();

@@ -298,6 +298,15 @@ footer.foot { color: var(--muted); font-size: 12px; }
 .viewer .fx-add-opt { width: 48px; height: 48px; padding: 0; border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: #222; overflow: hidden; cursor: pointer; }
 .viewer .fx-add-opt:hover, .viewer .fx-add-opt:focus-visible { border-color: var(--accent); }
 .viewer .fx-add-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.viewer .bar .btn.danger { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
+.viewer .bar .btn.icon { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.viewer .stage canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.fx-menu { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 150px; padding: 4px; border-radius: 12px; background: #23232a; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.fx-menu[hidden] { display: none; }
+.fx-menu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.fx-menu button:hover, .fx-menu button:focus-visible { background: rgba(255,255,255,.1); }
+.fx-menu button:disabled { opacity: .4; cursor: default; background: none; }
+.fx-menu button.danger { color: #ff8a8a; }
 .fx-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; flex-basis: 100%; }
 .result figcaption .btn.small { padding: 3px 10px; font-size: 12px; flex: none; }
 </style>
@@ -442,6 +451,10 @@ footer.foot { color: var(--muted); font-size: 12px; }
       <button class="btn small" id="fx-zoom-fit">Vue entière</button>
       <button class="btn small" id="fx-add">+ Visage</button>
     </div>
+    <div class="fx-zoom" role="group" aria-label="Historique">
+      <button class="btn small" id="fx-undo" disabled title="Annuler (Ctrl+Z)" aria-label="Annuler la dernière modification">↶ Retour</button>
+      <button class="btn small" id="fx-redo" disabled title="Rétablir (Ctrl+Y)" aria-label="Rétablir la modification annulée">Avancer ↷</button>
+    </div>
     <div class="fx-add" id="fx-add-pick" hidden>
       <span>Visage non détecté ? Choisis l'image à placer :</span>
       <div class="fx-add-list" id="fx-add-list"></div>
@@ -461,9 +474,16 @@ footer.foot { color: var(--muted); font-size: 12px; }
       <button class="btn small" id="fx-flip" aria-pressed="false">Miroir</button>
       <button class="btn small" id="fx-hide">Ne pas remplacer ce visage</button>
       <button class="btn small" id="fx-reset">Réinitialiser</button>
-      <button class="btn small" id="fx-remove" hidden>Supprimer ce visage ajouté</button>
+      <button class="btn small" id="fx-front" title="Avancer : mettre cette image devant la suivante">⬆ Devant</button>
+      <button class="btn small" id="fx-back" title="Reculer : mettre cette image derrière la précédente">⬇ Derrière</button>
+      <button class="btn small danger icon" id="fx-del" title="Supprimer cette image (Suppr)" aria-label="Supprimer cette image"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
     </div>
     <button class="btn primary" id="fx-done">Terminé</button>
+  </div>
+  <div class="fx-menu" id="fx-menu" role="menu" hidden>
+    <button role="menuitem" id="fxm-front">⬆ Devant</button>
+    <button role="menuitem" id="fxm-back">⬇ Derrière</button>
+    <button role="menuitem" class="danger" id="fxm-del"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg> Supprimer</button>
   </div>
   <div class="bar" id="viewer-bar">
     <button class="btn" id="viewer-edit">Ajuster les visages</button>
