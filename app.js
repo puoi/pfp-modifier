@@ -1022,7 +1022,7 @@ function wireNudge(btn, dir) {
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
   btn.addEventListener('click', (e) => { if (!e.detail && fx.sel) { fxPush(); fxNudge(dir, 2); } }); // activé au clavier
 }
-// Verrou : fige l'image choisie à sa place (position, taille, angle) ; les gestes la traversent.
+// Verrou : fige l'image choisie à sa place (position, taille, angle) ; seul son ordre reste modifiable.
 function fxToggleLock() {
   const f = fx.sel;
   if (!f) return;
@@ -1113,9 +1113,9 @@ async function finishFx() {
     fx.pointers.set(e.pointerId, { ...pt, s: fxScreen(e) });
     if (fx.pointers.size === 1) {
       // Le premier doigt décide : sur un visage = régler ce visage, ailleurs = zoomer / se déplacer dans la photo.
-      // Une image verrouillée ne bouge pas : glisser dessus déplace la photo, un simple toucher la choisit.
+      // Image verrouillée : glisser dessus ne fait rien, un simple toucher la choisit (pour changer son ordre ou la déverrouiller).
       const on = fxHit(pt), hit = on && !on.locked ? on : null;
-      fx.mode = hit ? 'face' : 'view';
+      fx.mode = hit ? 'face' : on ? 'locked' : 'view';
       fx.tap = hit ? null : on;
       fx.moved = false; fx.pushed = false;
       fx.start = { x: e.clientX, y: e.clientY };
@@ -1127,6 +1127,7 @@ async function finishFx() {
     } else {
       fxCancelHold();
       if (fx.mode === 'menu') fx.mode = null;
+      if (fx.mode === 'locked') fx.mode = 'view'; // à deux doigts, on zoome la photo même en partant d'une image verrouillée
     }
   });
   cv.addEventListener('contextmenu', (e) => {
@@ -1140,6 +1141,11 @@ async function finishFx() {
     if (!fx.pointers.has(e.pointerId)) return;
     if (fx.hold && fx.start && Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 8) fxCancelHold();
     if (fx.mode === 'menu' || fx.hold) return; // pas de déplacement tant que l'appui long n'est pas tranché
+    if (fx.mode === 'locked') {
+      fx.pointers.get(e.pointerId).s = fxScreen(e);
+      if (Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 5) fx.moved = true;
+      return;
+    }
     if (!fx.moved && fx.start && (fx.pointers.size > 1 || Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 5)) {
       fx.moved = true;
       $('#viewer').classList.add('fx-moving'); // les boutons s'effacent pendant le geste
@@ -1188,7 +1194,7 @@ async function finishFx() {
     fxCancelHold();
     if (fx.pointers.size) return;
     // simple toucher (sans glisser) hors d'un visage : désélectionne ; sur une image verrouillée : la choisit
-    if (fx.mode === 'view' && !fx.moved && t === 'pointerup') {
+    if ((fx.mode === 'view' || fx.mode === 'locked') && !fx.moved && t === 'pointerup') {
       if (fx.sel !== fx.tap) { fx.sel = fx.tap; syncFx(); drawFx(); }
     }
     fx.mode = null; fx.tap = null;
@@ -2585,7 +2591,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v21', built: '2026-12-19T12:44:31Z' };
+const APP_VERSION = { version: 'pfp-v22', built: '2026-12-19T13:12:12Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
