@@ -1,5 +1,5 @@
 /* Service worker : met toute l'app en cache pour qu'elle marche hors ligne. */
-const VERSION = 'pfp-v18';
+const VERSION = 'pfp-v19';
 const FILES = [
   './',
   'index.html',

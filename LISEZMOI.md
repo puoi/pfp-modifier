@@ -110,16 +110,19 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
 4. **Résultats** : aperçus en direct, export en pleine résolution. « Ajuster » sur une photo permet de régler
    chaque visage à la main : glisser pour déplacer, pincer / molette / curseurs pour la taille et l'angle,
    pincer en dehors des visages (ou « + » / « − », molette) pour zoomer sur la photo et glisser pour s'y déplacer,
-   « Vue entière » pour revenir. La vue peut dépasser les bords de la photo (et dézoomer jusqu'à 50 %) pour poser
+   « 100 % » (vue entière) pour revenir. La vue peut dépasser les bords de la photo (et dézoomer jusqu'à 50 %) pour poser
    un visage à moitié dehors : la partie hors photo est assombrie et sera coupée à l'enregistrement ; « Miroir » pour retourner l'image posée sur ce visage seulement (pratique pour qu'elle regarde du bon côté),
-   « Ne pas remplacer ce visage » pour le laisser intact sur cette photo.
+   la photo occupe tout l'écran et les boutons flottent par-dessus (ils s'effacent pendant un geste). Le nom de chaque
+   image s'affiche en petit au coin de son cadre, à l'écran seulement.
+   **Verrou** (🔓 / 🔒 en bas) : activé, seule l'image verrouillée (cadre jaune) réagit, tout le reste déplace ou zoome la
+   photo. Sans image choisie, le prochain toucher en verrouille une ; un appui long sur une autre lui passe le verrou.
    **Visage non détecté** : « + Visage » (ou le bouton « + Visage » sous une photo sans visage) puis choisis l'image ;
    elle se pose au centre de la vue, à régler comme les autres. Elle rejoint la personne qui a déjà cette image
    (sinon une nouvelle personne).
    **Supprimer, ordre, historique** : la corbeille (ou Suppr) enlève l'image du visage sélectionné : un visage ajouté
-   à la main disparaît, un visage détecté retrouve son visage d'origine. « ⬆ Devant » / « ⬇ Derrière » passent l'image
-   devant / derrière les autres images qui la chevauchent. **Maintenir** le doigt sur une image (clic droit à la souris)
-   ouvre un menu avec ces trois actions. « ↶ Retour » / « Avancer ↷ » (Ctrl+Z / Ctrl+Y) annulent et rétablissent
+   à la main disparaît, un visage détecté retrouve son visage d'origine. Les flèches ↑ / ↓ passent l'image un cran
+   devant / derrière, les flèches avec un trait la mettent au premier plan / à l'arrière-plan. **Maintenir** le doigt sur une image (clic droit à la souris)
+   ouvre un menu avec ces actions. Les flèches courbes en haut (Ctrl+Z / Ctrl+Y) annulent et rétablissent
    chaque modification faite depuis l'ouverture de « Ajuster ».
 
 Des photos ajoutées plus tard sont rattachées aux personnes existantes sans perdre tes corrections.

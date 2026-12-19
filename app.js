@@ -725,25 +725,53 @@ function closeViewer() {
 
 /* ---------- Ajustement visage par visage sur la photo finale ---------- */
 const fx = { on: false, base: null, k: 1, sel: null, pointers: new Map(), mode: null, moved: false, view: { z: 1, x: 0, y: 0 },
-  undo: [], redo: [], pushed: false, sliding: false, wheelT: 0, hold: null, start: null };
+  undo: [], redo: [], pushed: false, sliding: false, wheelT: 0, hold: null, start: null,
+  fit: 1, dpr: 1, tap: null, lock: false };
+// Verrou : seule l'image verrouillée réagit aux gestes, tout le reste déplace / zoome la photo. Choix retenu sur l'appareil.
+try { fx.lock = localStorage.getItem('pfp-fx-lock') === '1'; } catch (e) { /* stockage indisponible */ }
 const FX_HIST = 100, FX_HOLD_MS = 500;
 const FX_ZMAX = 6, FX_ZMIN = 0.5;
 const FX_MARGIN = 0.15; // on peut amener au centre de l'écran tout point de la photo, et un peu au-delà des bords
-// Vue zoomée : un point b de la photo s'affiche en (b - view) * z, en px canvas.
+// Le canvas occupe tout l'écran. Un point b de la photo (px de fx.base) s'affiche en (b - view) * fxS(), en px canvas ;
+// z = 1 : la photo entière tient à l'écran (fx.fit = échelle correspondante).
+const fxS = () => fx.fit * fx.view.z;
+const fxPx = () => fx.dpr / fxS(); // 1 px écran, en px photo
+function fxFitView() {
+  const cv = $('#viewer-canvas');
+  fx.view.z = 1;
+  fx.view.x = (fx.base.width - cv.width / fx.fit) / 2;
+  fx.view.y = (fx.base.height - cv.height / fx.fit) / 2;
+}
+const fxIsFit = () => {
+  const v = fx.view, cv = $('#viewer-canvas'), u = fxPx();
+  return Math.abs(v.z - 1) < 0.001 && Math.abs(v.x - (fx.base.width - cv.width / fx.fit) / 2) < u && Math.abs(v.y - (fx.base.height - cv.height / fx.fit) / 2) < u;
+};
+// Ajuste le canvas à la taille de l'écran (ouverture, rotation du téléphone) en gardant le centre de la vue.
+function fxLayout(reset) {
+  if (!fx.on || !fx.base) return;
+  const cv = $('#viewer-canvas'), rc = cv.getBoundingClientRect(), v = fx.view;
+  if (!rc.width || !rc.height) return;
+  const keep = !reset && !fxIsFit() ? { x: v.x + cv.width / (2 * fxS()), y: v.y + cv.height / (2 * fxS()) } : null;
+  fx.dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(rc.width * fx.dpr); cv.height = Math.round(rc.height * fx.dpr);
+  fx.fit = Math.min(cv.width / fx.base.width, cv.height / fx.base.height);
+  if (keep) { v.x = keep.x - cv.width / (2 * fxS()); v.y = keep.y - cv.height / (2 * fxS()); fxClampView(); } else fxFitView();
+  syncFxZoom(); drawFx();
+}
 function fxClampView() {
   const v = fx.view, cv = $('#viewer-canvas');
   v.z = Math.min(FX_ZMAX, Math.max(FX_ZMIN, v.z));
   // le centre de la vue reste dans la photo agrandie de FX_MARGIN : on peut dépasser le cadre
-  const W = cv.width, H = cv.height, mx = W * FX_MARGIN, my = H * FX_MARGIN;
-  const hw = W / (2 * v.z), hh = H / (2 * v.z);
+  const W = fx.base.width, H = fx.base.height, mx = W * FX_MARGIN, my = H * FX_MARGIN;
+  const hw = cv.width / (2 * fxS()), hh = cv.height / (2 * fxS());
   v.x = Math.min(W + mx - hw, Math.max(-mx - hw, v.x));
   v.y = Math.min(H + my - hh, Math.max(-my - hh, v.y));
 }
 // Zoome en gardant fixe le point (cx, cy) du canvas (px canvas à l'écran).
 function fxZoomAt(z, cx, cy) {
-  const v = fx.view, bx = cx / v.z + v.x, by = cy / v.z + v.y;
+  const v = fx.view, bx = cx / fxS() + v.x, by = cy / fxS() + v.y;
   v.z = Math.min(FX_ZMAX, Math.max(FX_ZMIN, z));
-  v.x = bx - cx / v.z; v.y = by - cy / v.z;
+  v.x = bx - cx / fxS(); v.y = by - cy / fxS();
   fxClampView(); syncFxZoom(); drawFx();
 }
 function fxZoomCenter(f) {
@@ -751,19 +779,21 @@ function fxZoomCenter(f) {
   let cx = cv.width / 2, cy = cv.height / 2;
   if (fx.sel) { // zoomer vers le visage sélectionné
     const g = faceGeom(fx.sel, replFor(fx.sel), fx.k);
-    cx = Math.min(cv.width, Math.max(0, (g.x - v.x) * v.z)); cy = Math.min(cv.height, Math.max(0, (g.y - v.y) * v.z));
+    cx = Math.min(cv.width, Math.max(0, (g.x - v.x) * fxS())); cy = Math.min(cv.height, Math.max(0, (g.y - v.y) * fxS()));
   }
   fxZoomAt(v.z * f, cx, cy);
 }
 function syncFxZoom() {
   $('#fx-zoom-out').textContent = Math.round(fx.view.z * 100) + ' %';
   const v = fx.view;
-  $('#fx-zoom-fit').disabled = Math.abs(v.z - 1) < 0.001 && Math.abs(v.x) < 0.5 && Math.abs(v.y) < 0.5;
+  $('#fx-zoom-fit').disabled = fxIsFit();
   $('#fx-zoom-minus').disabled = v.z <= FX_ZMIN + 0.001;
   $('#fx-zoom-in').disabled = fx.view.z >= FX_ZMAX - 0.001;
 }
 function setFxMode(on) {
   fx.on = on;
+  $('#viewer').classList.toggle('fx', on);
+  $('#viewer').classList.remove('fx-moving');
   $('#viewer-img').hidden = on;
   $('#viewer-canvas').hidden = !on;
   $('#viewer-bar').hidden = on;
@@ -811,10 +841,10 @@ function syncFxHist() {
   $('#fx-undo').disabled = !fx.undo.length;
   $('#fx-redo').disabled = !fx.redo.length;
 }
-// Avancer (+1) / reculer (-1) d'un cran le visage f parmi ceux de la photo
+// Avancer (+1) / reculer (-1) d'un cran le visage f parmi ceux de la photo ; ±Infinity : premier plan / arrière-plan
 function fxRestack(f, dir) {
-  const list = fxFaces(), i = list.indexOf(f), j = i + dir;
-  if (i < 0 || j < 0 || j >= list.length) return;
+  const list = fxFaces(), i = list.indexOf(f), j = Math.min(list.length - 1, Math.max(0, i + dir));
+  if (i < 0 || i === j) return;
   fxPush();
   list.splice(i, 1); list.splice(j, 0, f);
   list.forEach((x, n) => { x.z = n; });
@@ -839,8 +869,8 @@ function fxOpenMenu(f, x, y) {
   fxCancelHold();
   fx.sel = f; syncFx(); drawFx();
   const m = $('#fx-menu'), list = fxFaces(), i = list.indexOf(f);
-  $('#fxm-front').disabled = i < 0 || i === list.length - 1;
-  $('#fxm-back').disabled = i <= 0;
+  $('#fxm-top').disabled = $('#fxm-front').disabled = i < 0 || i === list.length - 1;
+  $('#fxm-bottom').disabled = $('#fxm-back').disabled = i <= 0;
   $('#fxm-del').disabled = !f.manual && fadjOf(f).hidden;
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight, pad = 8;
@@ -863,7 +893,7 @@ function addManualFace(r) {
   // taille : celle des autres visages de la photo, sinon environ 1/7 de la photo (et adaptée au zoom)
   let size = sizes.length ? sizes[sizes.length >> 1] : Math.min(p.w, p.h) / 7;
   size = Math.min(size, Math.min(p.w, p.h) / (3 * v.z) * 1.5);
-  const cx = (v.x + cv.width / (2 * v.z)) / fx.k, cy = (v.y + cv.height / (2 * v.z)) / fx.k;
+  const cx = (v.x + cv.width / (2 * fxS())) / fx.k, cy = (v.y + cv.height / (2 * fxS())) / fx.k;
   let g = state.groups.find((x) => x.replId === r.id);
   if (!g) { g = newGroup(); g.replId = r.id; g.name = baseName(r.name || g.name); }
   const f = {
@@ -904,14 +934,27 @@ async function startFx() {
   fx.base = fitCanvas(img, img.naturalWidth, img.naturalHeight, PREVIEW_SIDE);
   freeImage(img);
   fx.k = fx.base.width / p.w;
-  const cv = $('#viewer-canvas');
-  cv.width = fx.base.width; cv.height = fx.base.height;
   const faces = fxFaces();
   fx.sel = faces.length === 1 ? faces[0] : null;
-  fx.view = { z: 1, x: 0, y: 0 };
   $('#fx-add-pick').hidden = faces.length > 0; // aucun visage : propose tout de suite d'en ajouter un
   renderFxAddPick();
-  syncFx(); syncFxZoom(); drawFx();
+  syncFx(); fxLayout(true);
+}
+// Nom de l'image au coin bas gauche de son cadre (à l'écran seulement, jamais dans la photo enregistrée).
+// Cadre trop étroit pour « SMB Gen3 #431 » : le numéro seul.
+function drawFxName(ctx, f, g, u) {
+  const r = replFor(f), c = replLabel(r), size = 11 * u, pad = 4 * u, room = Math.max(g.s - 4 * u, 34 * u);
+  ctx.font = `600 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const fits = (t) => ctx.measureText(t).width + 2 * pad <= room;
+  let t = c.sub ? `${c.sub} ${c.main}` : c.main;
+  if (!fits(t)) t = c.main;
+  if (!fits(t) && !c.sub) { while (t.length > 1 && !fits(t + '…')) t = t.slice(0, -1); t += '…'; }
+  const w = ctx.measureText(t).width + 2 * pad, h = size + 5 * u, x = -g.s / 2 + 2 * u, y = g.s / 2 - h - 2 * u;
+  ctx.globalAlpha = 0.65;
+  ctx.fillStyle = 'rgba(12,13,20,.6)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillText(t, x + pad, y + h / 2 + 0.5 * u);
 }
 function drawFx() {
   if (!fx.on || !fx.base) return;
@@ -920,13 +963,13 @@ function drawFx() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.fillStyle = '#2a2a2e'; // hors de la photo
   ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.setTransform(v.z, 0, 0, v.z, -v.x * v.z, -v.y * v.z);
+  const S = fxS(), u = fxPx();
+  ctx.setTransform(S, 0, 0, S, -v.x * S, -v.y * S);
   ctx.drawImage(fx.base, 0, 0);
   drawFaces(ctx, viewer.photo, fx.k);
-  const u = cv.width / Math.max(1, cv.getBoundingClientRect().width) / v.z; // 1 px écran, en px photo
   // ce qui dépasse de la photo sera coupé à l'enregistrement : on l'assombrit et on trace le bord
   const W = fx.base.width, H = fx.base.height;
-  const x0 = v.x, y0 = v.y, x1 = v.x + cv.width / v.z, y1 = v.y + cv.height / v.z;
+  const x0 = v.x, y0 = v.y, x1 = v.x + cv.width / S, y1 = v.y + cv.height / S;
   if (x0 < 0 || y0 < 0 || x1 > W || y1 > H) {
     ctx.beginPath();
     ctx.rect(x0, y0, x1 - x0, y1 - y0);
@@ -945,30 +988,48 @@ function drawFx() {
     ctx.lineWidth = (sel ? 3 : 1.5) * u;
     ctx.setLineDash(sel ? [] : [6 * u, 5 * u]);
     ctx.strokeStyle = sel ? '#ffd166' : 'rgba(255,255,255,.85)';
+    if (fx.lock && fx.sel && !sel) ctx.globalAlpha = 0.4; // verrouillé : les autres s'effacent un peu
     ctx.strokeRect(-g.s / 2, -g.s / 2, g.s, g.s);
+    drawFxName(ctx, f, g, u);
     ctx.restore();
   }
 }
+// Verrou : image réglable sous le doigt. Zone d'au moins 44 px de large pour rester attrapable une fois dézoomé.
+function fxOnSel(pt, k = 0.5) {
+  const g = faceGeom(fx.sel, replFor(fx.sel), fx.k);
+  return Math.hypot(pt.x - g.x, pt.y - g.y) < Math.max(g.s * k, 22 * fxPx());
+}
+const fxTarget = (pt) => (!fx.lock ? fxHit(pt) : fx.sel && fxOnSel(pt) ? fx.sel : null);
+function fxLockTo(f) {
+  fx.sel = f; syncFx(); drawFx();
+  if (navigator.vibrate) navigator.vibrate(12);
+  toast('🔒 ' + baseName(replFor(f).name));
+}
+function fxToggleLock() {
+  fx.lock = !fx.lock;
+  try { localStorage.setItem('pfp-fx-lock', fx.lock ? '1' : '0'); } catch (e) { /* stockage indisponible */ }
+  fxCloseMenu(); syncFx(); drawFx();
+  toast(!fx.lock ? '🔓 Toutes les images réagissent' : fx.sel ? '🔒 ' + baseName(replFor(fx.sel).name) : '🔒 Touche l\'image à verrouiller');
+}
 function syncFx() {
   const f = fx.sel, a = f ? fadjOf(f) : null;
-  $('#fx-controls').style.visibility = f ? '' : 'hidden';
-  $('#fx-hint').textContent = f
-    ? 'Sur le visage : glisse pour déplacer, pince pour la taille et l\'angle, appui long pour le menu. Ailleurs : pince pour zoomer, glisse pour te déplacer (même au-delà des bords). Ce qui dépasse de la photo est coupé.'
-    : (fxFaces().length ? 'Touche un visage remplacé pour le régler. Pince en dehors des visages pour zoomer. ' : '')
-      + 'Un visage manque ? « + Visage » puis choisis l\'image.';
+  $('#fx-controls').hidden = !f;
+  $('#fx-lock').textContent = fx.lock ? '🔒' : '🔓';
+  $('#fx-lock').setAttribute('aria-pressed', fx.lock ? 'true' : 'false');
   syncFxHist();
   if (!f) return;
   const list = fxFaces(), i = list.indexOf(f);
-  $('#fx-front').disabled = i < 0 || i === list.length - 1;
-  $('#fx-back').disabled = i <= 0;
-  $('#fx-del').disabled = !f.manual && a.hidden;
+  $('#fx-top').disabled = $('#fx-front').disabled = i < 0 || i === list.length - 1;
+  $('#fx-bottom').disabled = $('#fx-back').disabled = i <= 0;
+  // corbeille et « Remettre » font l'inverse l'une de l'autre : une seule à la fois
+  $('#fx-del').hidden = !f.manual && a.hidden;
+  $('#fx-hide').hidden = !a.hidden;
   $('#fx-size').value = Math.log2(a.k);
   $('#fx-size-out').textContent = Math.round(a.k * 100) + ' %';
   const deg = Math.round((a.rot * 180) / Math.PI);
   $('#fx-rot').value = deg;
   $('#fx-rot-out').textContent = deg + '°';
   $('#fx-flip').setAttribute('aria-pressed', a.flip ? 'true' : 'false');
-  $('#fx-hide').textContent = a.hidden ? 'Remettre ce visage' : 'Ne pas remplacer ce visage';
 }
 function editAdj(f, fn) {
   if (!f.adj) f.adj = { ...NO_FADJ };
@@ -985,7 +1046,7 @@ function fxScreen(e) {
 // Point de la photo sous le doigt (tient compte du zoom)
 function fxPoint(e) {
   const s = fxScreen(e), v = fx.view;
-  return { x: s.x / v.z + v.x, y: s.y / v.z + v.y };
+  return { x: s.x / fxS() + v.x, y: s.y / fxS() + v.y };
 }
 function fxHit(pt) {
   let best = null, bd = Infinity, top = null;
@@ -1028,8 +1089,10 @@ async function finishFx() {
     fx.pointers.set(e.pointerId, { ...pt, s: fxScreen(e) });
     if (fx.pointers.size === 1) {
       // Le premier doigt décide : sur un visage = régler ce visage, ailleurs = zoomer / se déplacer dans la photo.
-      const hit = fxHit(pt);
+      const hit = fxTarget(pt);
       fx.mode = hit ? 'face' : 'view';
+      fx.tap = fx.lock && !hit ? fxHit(pt) : null; // autre image, pendant un verrouillage
+      const other = fx.tap;
       fx.moved = false; fx.pushed = false;
       fx.start = { x: e.clientX, y: e.clientY };
       fxCloseMenu();
@@ -1037,18 +1100,34 @@ async function finishFx() {
       // maintenir le doigt sur une image (sans bouger) ouvre le menu
       fxCancelHold();
       if (hit) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxOpenMenu(hit, fx.start.x, fx.start.y); }, FX_HOLD_MS);
-    } else { fxCancelHold(); if (fx.mode === 'menu') fx.mode = null; }
+      // verrouillé : l'appui long sur une autre image lui passe le verrou
+      else if (other) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxLockTo(other); }, FX_HOLD_MS);
+    } else {
+      fxCancelHold();
+      if (fx.mode === 'menu') fx.mode = null;
+      // petit visage verrouillé, pincé de part et d'autre : c'est lui qu'on règle
+      if (fx.mode === 'view' && fx.lock && fx.sel && !fx.moved && fx.pointers.size === 2) {
+        const [a, b] = [...fx.pointers.values()];
+        if (fxOnSel({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 0.6)) fx.mode = 'face';
+      }
+    }
   });
   cv.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    if (!fx.base) return;
-    const hit = fxHit(fxPoint(e));
+    if (!fx.base || fx.mode === 'menu') return; // appui long déjà traité
+    const pt = fxPoint(e), hit = fxTarget(pt), other = fx.lock && !hit ? fxHit(pt) : null;
+    fxCancelHold();
     if (hit) { fx.mode = 'menu'; fxOpenMenu(hit, e.clientX, e.clientY); }
+    else if (other) { fx.mode = 'menu'; fxLockTo(other); }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!fx.pointers.has(e.pointerId)) return;
     if (fx.hold && fx.start && Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 8) fxCancelHold();
     if (fx.mode === 'menu' || fx.hold) return; // pas de déplacement tant que l'appui long n'est pas tranché
+    if (!fx.moved && fx.start && (fx.pointers.size > 1 || Math.hypot(e.clientX - fx.start.x, e.clientY - fx.start.y) > 5)) {
+      fx.moved = true;
+      $('#viewer').classList.add('fx-moving'); // les boutons s'effacent pendant le geste
+    }
     if (fx.mode === 'view') {
       const before = [...fx.pointers.values()].map((p) => p.s);
       fx.pointers.get(e.pointerId).s = fxScreen(e);
@@ -1056,17 +1135,15 @@ async function finishFx() {
       const v = fx.view;
       if (after.length === 1) {
         const dx = after[0].x - before[0].x, dy = after[0].y - before[0].y;
-        if (Math.hypot(dx, dy) > 2) fx.moved = true;
-        v.x -= dx / v.z; v.y -= dy / v.z;
+        v.x -= dx / fxS(); v.y -= dy / fxS();
         fxClampView(); syncFxZoom(); drawFx();
       } else {
-        fx.moved = true;
         const [a0, b0] = before, [a1, b1] = after;
         const m0 = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, m1 = { x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 };
         const d0 = Math.hypot(b0.x - a0.x, b0.y - a0.y), d1 = Math.hypot(b1.x - a1.x, b1.y - a1.y);
-        const bx = m0.x / v.z + v.x, by = m0.y / v.z + v.y;
+        const bx = m0.x / fxS() + v.x, by = m0.y / fxS() + v.y;
         if (d0 > 0 && d1 > 0) v.z = Math.min(FX_ZMAX, Math.max(FX_ZMIN, (v.z * d1) / d0));
-        v.x = bx - m1.x / v.z; v.y = by - m1.y / v.z;
+        v.x = bx - m1.x / fxS(); v.y = by - m1.y / fxS();
         fxClampView(); syncFxZoom(); drawFx();
       }
       return;
@@ -1093,14 +1170,19 @@ async function finishFx() {
     if (!fx.pointers.has(e.pointerId)) return;
     fx.pointers.delete(e.pointerId);
     fxCancelHold();
-    // simple toucher hors d'un visage (sans glisser) : désélectionne
-    if (!fx.pointers.size && fx.mode === 'view' && !fx.moved && t === 'pointerup' && fx.sel) { fx.sel = null; syncFx(); drawFx(); }
-    if (!fx.pointers.size) fx.mode = null;
+    if (fx.pointers.size) return;
+    // simple toucher (sans glisser) hors d'un visage : désélectionne ; verrou en attente : choisit l'image à verrouiller
+    if (fx.mode === 'view' && !fx.moved && t === 'pointerup') {
+      if (fx.lock) { if (!fx.sel && fx.tap) fxLockTo(fx.tap); }
+      else if (fx.sel) { fx.sel = null; syncFx(); drawFx(); }
+    }
+    fx.mode = null; fx.tap = null;
+    $('#viewer').classList.remove('fx-moving');
   }));
   cv.addEventListener('wheel', (e) => {
     if (!fx.base) return;
     e.preventDefault();
-    const hit = fxHit(fxPoint(e));
+    const hit = fxTarget(fxPoint(e));
     // molette sur le visage sélectionné = sa taille ; ailleurs (ou pincement du trackpad) = zoom de la photo
     if (hit && hit === fx.sel && !e.ctrlKey) {
       if (Date.now() - fx.wheelT > 600) fxPush(); // un coup de molette continu = une seule étape à annuler
@@ -1111,7 +1193,7 @@ async function finishFx() {
   }, { passive: false });
   $('#fx-zoom-in').addEventListener('click', () => fxZoomCenter(1.6));
   $('#fx-zoom-minus').addEventListener('click', () => fxZoomCenter(1 / 1.6));
-  $('#fx-zoom-fit').addEventListener('click', () => { fx.view = { z: 1, x: 0, y: 0 }; syncFxZoom(); drawFx(); });
+  $('#fx-zoom-fit').addEventListener('click', () => { fxFitView(); syncFxZoom(); drawFx(); });
   const slide = () => { if (!fx.sliding) { fxPush(); fx.sliding = true; } }; // un glissement de curseur = une étape
   ['#fx-size', '#fx-rot'].forEach((id) => $(id).addEventListener('change', () => { fx.sliding = false; }));
   $('#fx-size').addEventListener('input', (e) => { if (fx.sel) { slide(); editAdj(fx.sel, (a) => { a.k = Math.pow(2, +e.target.value); }); } });
@@ -1120,12 +1202,13 @@ async function finishFx() {
   $('#fx-hide').addEventListener('click', () => { if (fx.sel) { fxPush(); editAdj(fx.sel, (a) => { a.hidden = !a.hidden; }); } });
   $('#fx-reset').addEventListener('click', () => { if (fx.sel && fx.sel.adj) { fxPush(); fx.sel.adj = null; syncFx(); drawFx(); } });
   $('#fx-del').addEventListener('click', () => fxDelete(fx.sel));
-  $('#fx-front').addEventListener('click', () => { if (fx.sel) fxRestack(fx.sel, 1); });
-  $('#fx-back').addEventListener('click', () => { if (fx.sel) fxRestack(fx.sel, -1); });
+  for (const [id, dir] of [['top', Infinity], ['front', 1], ['back', -1], ['bottom', -Infinity]]) {
+    $('#fx-' + id).addEventListener('click', () => { if (fx.sel) fxRestack(fx.sel, dir); });
+    $('#fxm-' + id).addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, dir); });
+  }
+  $('#fx-lock').addEventListener('click', fxToggleLock);
   $('#fx-undo').addEventListener('click', fxUndo);
   $('#fx-redo').addEventListener('click', fxRedo);
-  $('#fxm-front').addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, 1); });
-  $('#fxm-back').addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, -1); });
   $('#fxm-del').addEventListener('click', () => fxDelete(fx.sel));
   document.addEventListener('pointerdown', (e) => { if (!$('#fx-menu').hidden && !e.target.closest('#fx-menu, #viewer-canvas')) fxCloseMenu(); });
   $('#fx-add').addEventListener('click', () => {
@@ -1137,7 +1220,7 @@ async function finishFx() {
   $('#fx-add-cancel').addEventListener('click', () => { $('#fx-add-pick').hidden = true; });
   $('#fx-done').addEventListener('click', finishFx);
   $('#viewer-edit').addEventListener('click', () => { if (viewer.photo) startFx(); });
-  window.addEventListener('resize', drawFx);
+  window.addEventListener('resize', () => fxLayout(false));
 })();
 
 /* ---------- Éditeur de cadrage / détourage ---------- */
@@ -2215,13 +2298,15 @@ function renderPhotos() {
 }
 
 // Nom affiché sur les vignettes. Image d'une collection : le numéro en grand, la collection en petit.
-function replCaption(r) {
+function replLabel(r) {
   const name = r.name.replace(/\.(png|jpe?g|jfif|webp|gif|avif|heic|heif|bmp|svg|img)$/i, '');
   const k = r.pudgy && PUDGY[r.pudgy.kind];
   const nft = k && name === `${k.name} #${r.pudgy.n}`;
-  return el('span', { class: 'cap' },
-    el('b', { text: nft ? '#' + r.pudgy.n : name }),
-    nft ? el('small', { text: k.name }) : null);
+  return { main: nft ? '#' + r.pudgy.n : name, sub: nft ? k.name : '' };
+}
+function replCaption(r) {
+  const c = replLabel(r);
+  return el('span', { class: 'cap' }, el('b', { text: c.main }), c.sub ? el('small', { text: c.sub }) : null);
 }
 
 /* Sélection des images de la liste à sauvegarder dans la bibliothèque.
@@ -2476,7 +2561,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v18', built: '2026-12-19T06:04:08Z' };
+const APP_VERSION = { version: 'pfp-v19', built: '2026-12-19T11:57:22Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

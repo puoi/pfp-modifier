@@ -212,6 +212,33 @@ progress::-moz-progress-bar { background: var(--accent); }
 .viewer .stage { position: relative; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: max(12px, env(safe-area-inset-top, 0px)) 12px 0; }
 .viewer .stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; -webkit-touch-callout: default; }
 .viewer .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
+/* Ajuster : la photo occupe tout l'écran, les boutons flottent par-dessus */
+.viewer.fx { display: block; background: #2a2a2e; }
+.viewer.fx .stage { position: absolute; inset: 0; padding: 0; display: block; }
+.viewer .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: move; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.fx-ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; pointer-events: none; transition: opacity .15s;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
+.fx-moving .fx-ui { opacity: .12; }
+.fx-ui .btn, .fx-sliders label, .fx-add { pointer-events: auto; }
+.fx-row { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.fx-topbar { justify-content: space-between; }
+.fx-group { display: flex; gap: 4px; }
+.fx-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: center; min-height: 0; }
+.fx-bottom > * { max-width: 100%; }
+.fx-ui .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 38px; color: #fff; background: rgba(20,20,28,.62); border-color: rgba(255,255,255,.22); }
+.fx-ui .btn.icon { min-width: 38px; padding: 0 8px; font-size: 17px; }
+.fx-ui .btn output { font-size: 12px; font-variant-numeric: tabular-nums; }
+.fx-ui .btn:disabled { opacity: 1; color: rgba(255,255,255,.35); }
+.fx-ui .btn.primary { background: #fff; color: #141729; border-color: #fff; }
+.fx-ui .btn.danger { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
+.fx-ui .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.fx-sliders { display: flex; gap: 6px; width: min(100%, 520px); }
+.fx-sliders label { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 999px; background: rgba(20,20,28,.62); color: #fff; font-size: 12px; }
+.fx-sliders svg { flex: none; }
+.fx-sliders input { flex: 1 1 0; min-width: 0; accent-color: var(--accent); }
+.fx-sliders output { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 350px) { .fx-ui .btn.icon { min-width: 34px; padding: 0 5px; } .fx-row, .fx-group { gap: 3px; } .fx-sliders label { padding: 0 7px; gap: 4px; } }
+.viewer.fx ~ .toast { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); pointer-events: none; }
 .viewer .bar .btn { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.25); }
 .viewer .bar .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .viewer .bar .btn.primary { background: #fff; color: #141729; border-color: #fff; }
@@ -306,27 +333,18 @@ footer.foot { color: var(--muted); font-size: 12px; }
 .ed-sec > .in { display: grid; gap: 10px; padding-top: 10px; }
 .ed-sec .seg button { font-size: 13px; padding: 7px 11px; }
 .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.viewer .stage canvas { max-width: 100%; max-height: 100%; border-radius: 6px; touch-action: none; cursor: move; }
-.viewer .fx-zoom { display: flex; align-items: center; justify-content: center; gap: 8px; flex-basis: 100%; }
-.viewer .fx-zoom output { color: #fff; font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; font-size: 13px; }
-.viewer .fx-zoom .btn { min-width: 40px; }
-.viewer .range-row { color: rgba(255,255,255,.8); flex-basis: 100%; max-width: 520px; }
-.viewer .range-row output { color: #fff; }
-.viewer .fx-add { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: rgba(255,255,255,.85); font-size: 13px; }
+.fx-add { display: flex; align-items: flex-start; gap: 8px; max-height: 38vh; overflow-y: auto; padding: 8px; border-radius: 16px; background: rgba(20,20,28,.82); color: #fff; }
 .viewer .fx-add-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .viewer .fx-add-opt { display: block; box-sizing: border-box; width: 48px; height: 48px; padding: 0; border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: #222; overflow: hidden; cursor: pointer; }
 .viewer .pick-cell:hover .fx-add-opt, .viewer .pick-cell:focus-visible .fx-add-opt { border-color: var(--accent); }
 .viewer .fx-add-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.viewer .bar .btn.danger { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
-.viewer .bar .btn.icon { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
-.viewer .stage canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.fx-menu { position: fixed; z-index: 45; display: flex; flex-direction: column; min-width: 150px; padding: 4px; border-radius: 12px; background: #23232a; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.fx-menu { position: fixed; z-index: 45; display: flex; padding: 4px; border-radius: 12px; background: #23232a; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 .fx-menu[hidden] { display: none; }
-.fx-menu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.fx-menu button { display: flex; align-items: center; padding: 11px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .fx-menu button:hover, .fx-menu button:focus-visible { background: rgba(255,255,255,.1); }
 .fx-menu button:disabled { opacity: .4; cursor: default; background: none; }
 .fx-menu button.danger { color: #ff8a8a; }
-.fx-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; flex-basis: 100%; }
+.fx-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: center; width: 100%; }
 .result figcaption .btn.small { padding: 3px 10px; font-size: 12px; flex: none; }
 </style>
 </head>
@@ -467,48 +485,50 @@ footer.foot { color: var(--muted); font-size: 12px; }
 
 <div class="viewer" id="viewer" hidden>
   <div class="stage"><img id="viewer-img" alt="Aperçu"><canvas id="viewer-canvas" hidden aria-label="Photo : touche un visage, glisse pour le déplacer, pince pour la taille et l'angle"></canvas></div>
-  <div class="bar" id="fx-bar" hidden>
-    <p class="note" id="fx-hint"></p>
-    <div class="fx-zoom" role="group" aria-label="Zoom sur la photo">
-      <button class="btn small" id="fx-zoom-minus" aria-label="Dézoomer">−</button>
-      <output id="fx-zoom-out">100 %</output>
-      <button class="btn small" id="fx-zoom-in" aria-label="Zoomer">+</button>
-      <button class="btn small" id="fx-zoom-fit">Vue entière</button>
-      <button class="btn small" id="fx-add">+ Visage</button>
+  <div class="fx-ui" id="fx-bar" hidden>
+    <div class="fx-row fx-topbar">
+      <button class="btn small icon" id="fx-undo" title="Annuler la dernière modification" aria-label="Annuler la dernière modification" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="btn small icon" id="fx-redo" title="Rétablir la modification annulée" aria-label="Rétablir la modification annulée" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <span class="fx-group" role="group" aria-label="Zoom sur la photo">
+        <button class="btn small icon" id="fx-zoom-minus" aria-label="Dézoomer">−</button>
+        <button class="btn small icon" id="fx-zoom-fit" title="Vue entière" aria-label="Vue entière"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><output id="fx-zoom-out">100 %</output></button>
+        <button class="btn small icon" id="fx-zoom-in" aria-label="Zoomer">+</button>
+      </span>
+      <button class="btn small primary" id="fx-done">Terminé</button>
     </div>
-    <div class="fx-zoom" role="group" aria-label="Historique">
-      <button class="btn small" id="fx-undo" disabled title="Annuler (Ctrl+Z)" aria-label="Annuler la dernière modification">↶ Retour</button>
-      <button class="btn small" id="fx-redo" disabled title="Rétablir (Ctrl+Y)" aria-label="Rétablir la modification annulée">Avancer ↷</button>
-    </div>
-    <div class="fx-add" id="fx-add-pick" hidden>
-      <span>Visage non détecté ? Choisis l'image à placer :</span>
-      <div class="fx-add-list" id="fx-add-list"></div>
-      <button class="btn small" id="fx-add-cancel">Annuler</button>
-    </div>
-    <div class="fx-controls" id="fx-controls" style="visibility:hidden">
-      <div class="range-row">
-        <label for="fx-size">Taille</label>
-        <input type="range" id="fx-size" min="-2" max="2" step="0.01" value="0">
-        <output id="fx-size-out">100 %</output>
+    <div class="fx-bottom">
+      <div class="fx-add" id="fx-add-pick" hidden>
+        <div class="fx-add-list" id="fx-add-list"></div>
+        <button class="btn small icon" id="fx-add-cancel" aria-label="Fermer le choix d'image">×</button>
       </div>
-      <div class="range-row">
-        <label for="fx-rot">Angle</label>
-        <input type="range" id="fx-rot" min="-180" max="180" step="1" value="0">
-        <output id="fx-rot-out">0°</output>
+      <div class="fx-controls" id="fx-controls" hidden>
+        <div class="fx-sliders">
+          <label title="Taille"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg><input type="range" id="fx-size" min="-2" max="2" step="0.01" value="0" aria-label="Taille"><output id="fx-size-out">100 %</output></label>
+          <label title="Angle"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v6h-6M19.5 10a8 8 0 1 0 .5 4"/></svg><input type="range" id="fx-rot" min="-180" max="180" step="1" value="0" aria-label="Angle"><output id="fx-rot-out">0°</output></label>
+        </div>
+        <div class="fx-row">
+        <button class="btn small icon" id="fx-top" title="Mettre au premier plan" aria-label="Mettre au premier plan"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg></button>
+        <button class="btn small icon" id="fx-front" title="Avancer d'un cran (devant)" aria-label="Avancer d'un cran (devant)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button>
+        <button class="btn small icon" id="fx-back" title="Reculer d'un cran (derrière)" aria-label="Reculer d'un cran (derrière)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
+        <button class="btn small icon" id="fx-bottom" title="Mettre à l'arrière-plan" aria-label="Mettre à l'arrière-plan"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h14M12 4v11M7 11l5 5 5-5"/></svg></button>
+        <button class="btn small icon" id="fx-flip" title="Miroir" aria-label="Miroir" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7L3 17h5zM16 7l5 10h-5z"/></svg></button>
+        <button class="btn small icon" id="fx-reset" title="Réinitialiser les réglages de cette image" aria-label="Réinitialiser les réglages de cette image"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v6h6M4.5 10a8 8 0 1 1-.5 4"/></svg></button>
+        <button class="btn small icon danger" id="fx-del" title="Supprimer cette image (Suppr)" aria-label="Supprimer cette image (Suppr)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+        <button class="btn small" id="fx-hide" hidden>Remettre</button>
+        </div>
       </div>
-      <button class="btn small" id="fx-flip" aria-pressed="false">Miroir</button>
-      <button class="btn small" id="fx-hide">Ne pas remplacer ce visage</button>
-      <button class="btn small" id="fx-reset">Réinitialiser</button>
-      <button class="btn small" id="fx-front" title="Avancer : mettre cette image devant la suivante">⬆ Devant</button>
-      <button class="btn small" id="fx-back" title="Reculer : mettre cette image derrière la précédente">⬇ Derrière</button>
-      <button class="btn small danger icon" id="fx-del" title="Supprimer cette image (Suppr)" aria-label="Supprimer cette image"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+      <div class="fx-row">
+        <button class="btn small" id="fx-add">+ Visage</button>
+        <button class="btn small icon fx-lock" id="fx-lock" aria-pressed="false" title="Verrouiller : seule l'image choisie réagit" aria-label="Verrouiller l'image choisie">🔓</button>
+      </div>
     </div>
-    <button class="btn primary" id="fx-done">Terminé</button>
   </div>
   <div class="fx-menu" id="fx-menu" role="menu" hidden>
-    <button role="menuitem" id="fxm-front">⬆ Devant</button>
-    <button role="menuitem" id="fxm-back">⬇ Derrière</button>
-    <button role="menuitem" class="danger" id="fxm-del"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg> Supprimer</button>
+    <button role="menuitem" id="fxm-top" title="Mettre au premier plan" aria-label="Mettre au premier plan"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 20V9M7 13l5-5 5 5"/></svg></button>
+    <button role="menuitem" id="fxm-front" title="Avancer d'un cran (devant)" aria-label="Avancer d'un cran (devant)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button>
+    <button role="menuitem" id="fxm-back" title="Reculer d'un cran (derrière)" aria-label="Reculer d'un cran (derrière)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
+    <button role="menuitem" id="fxm-bottom" title="Mettre à l'arrière-plan" aria-label="Mettre à l'arrière-plan"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h14M12 4v11M7 11l5 5 5-5"/></svg></button>
+    <button role="menuitem" class="danger" id="fxm-del" title="Supprimer" aria-label="Supprimer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
   </div>
   <div class="bar" id="viewer-bar">
     <button class="btn" id="viewer-edit">Ajuster les visages</button>
