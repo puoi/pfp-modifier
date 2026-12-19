@@ -93,6 +93,7 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
    - **bibliothèque** : chaque image posée sur une photo que tu enregistres y est gardée automatiquement, avec son
      recadrage, son détourage, sa gomme et ses réglages (une seule fois par image : un même fichier n'est jamais dupliqué,
      et le réajouter récupère ses réglages). Pour la garder tout de suite, sans attendre d'enregistrer une photo :
+     « Sélectionner et sauvegarder » au-dessus de la liste (coche plusieurs images d'un coup), ou
      « Valider et garder » (« Garder » sur petit écran) dans « Ajuster l'image ». Une image déjà dans la bibliothèque
      y est mise à jour à chaque « Valider ». Touche une image de la bibliothèque pour la réutiliser, touche son nom pour
      la renommer, cherche par nom (sans tenir compte des accents ni des majuscules).

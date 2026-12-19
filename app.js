@@ -197,6 +197,7 @@ async function prepareRepl(r) {
   }
   r.patch = null;
   if (r.ready) updatePreview(r);
+  if (libItem(r.hash)) libSave(r); // sauvegardée pendant la recherche de visage : garde le cadrage final
   renderRepls(); renderGroups(); scheduleRender();
 }
 
@@ -889,8 +890,8 @@ function removeManualFace(f) {
 function renderFxAddPick() {
   const rs = readyRepls();
   $('#fx-add-list').replaceChildren(...rs.map((r) => el('button', {
-    class: 'fx-add-opt', title: r.name, 'aria-label': 'Ajouter un visage avec ' + r.name, onclick: () => addManualFace(r),
-  }, el('img', { src: r.preview || r.thumb, alt: '' }))));
+    class: 'pick-cell', title: r.name, 'aria-label': 'Ajouter un visage avec ' + r.name, onclick: () => addManualFace(r),
+  }, el('span', { class: 'fx-add-opt' }, el('img', { src: r.preview || r.thumb, alt: '' })), replCaption(r))));
 }
 async function startFx() {
   const p = viewer.photo;
@@ -1734,13 +1735,14 @@ function renderLib() {
   $('#lib-export').disabled = !state.lib.length;
   let empty = null;
   if (state.libError) empty = 'La bibliothèque n\'est pas disponible dans ce navigateur (navigation privée ?).';
-  else if (!state.lib.length) empty = 'Vide pour l\'instant. Les images posées sur des photos que tu enregistres y sont gardées, avec leur recadrage, détourage et gomme.';
+  else if (!state.lib.length) empty = 'Vide pour l\'instant. « Sélectionner et sauvegarder » y range tes images ; celles posées sur des photos que tu enregistres y sont aussi gardées, avec leur recadrage, détourage et gomme.';
   else if (!items.length) empty = 'Aucune image ne porte ce nom.';
   box.replaceChildren(...(empty ? [el('p', { class: 'pane-hint', text: empty })] : items.map((it) => {
     const inSession = state.repls.some((r) => r.hash === it.id);
     return el('div', { class: 'lib-item' + (inSession ? ' on' : '') },
       el('button', { class: 'lib-use checker', title: inSession ? 'Déjà dans la liste' : 'Utiliser', 'aria-label': 'Utiliser ' + it.name, onclick: () => useLib(it) },
         el('img', { src: it.thumb, alt: '' }),
+        replCaption(it),
         inSession ? el('span', { class: 'tag', text: 'utilisée' }) : null),
       el('input', {
         class: 'lib-name', value: it.name, 'aria-label': 'Nom de l\'image', enterkeyhint: 'done',
@@ -2212,21 +2214,83 @@ function renderPhotos() {
   updateButtons();
 }
 
+// Nom affiché sur les vignettes. Image d'une collection : le numéro en grand, la collection en petit.
+function replCaption(r) {
+  const name = r.name.replace(/\.(png|jpe?g|jfif|webp|gif|avif|heic|heif|bmp|svg|img)$/i, '');
+  const k = r.pudgy && PUDGY[r.pudgy.kind];
+  const nft = k && name === `${k.name} #${r.pudgy.n}`;
+  return el('span', { class: 'cap' },
+    el('b', { text: nft ? '#' + r.pudgy.n : name }),
+    nft ? el('small', { text: k.name }) : null);
+}
+
+/* Sélection des images de la liste à sauvegarder dans la bibliothèque.
+   Tout ce qui n'y est pas encore est coché d'office ; « off » retient ce qui a été décoché. */
+const replSel = { on: false, busy: false, off: new Set() };
+const unsavedRepls = () => (state.libError ? [] : state.repls.filter((r) => r.ready && !r.error && r.hash && !libItem(r.hash)));
+const pickedRepls = () => unsavedRepls().filter((r) => !replSel.off.has(r.id));
+function toggleReplSel(on) { replSel.on = on; replSel.off.clear(); renderRepls(); }
+async function saveReplSel() {
+  const list = pickedRepls();
+  if (!list.length || replSel.busy) return;
+  replSel.busy = true; syncReplSel();
+  const res = await Promise.all(list.map(libSave));
+  replSel.busy = false;
+  const ok = res.filter((x) => x === true).length, s = ok > 1 ? 's' : '';
+  if (ok === list.length) { toast(`${ok} image${s} sauvegardée${s} dans la bibliothèque.`); toggleReplSel(false); return; }
+  if (ok) toast(`${ok} image${s} sauvegardée${s} sur ${list.length}. Réessaie pour les autres.`); // sinon libSave a déjà affiché l'erreur
+  renderRepls();
+}
+function syncReplSel() {
+  const todo = unsavedRepls(), n = pickedRepls().length;
+  if (!todo.length && !replSel.busy) replSel.on = false;
+  $('#repl-sel').hidden = !todo.length;
+  $('#rs-start').hidden = replSel.on;
+  $('#rs-start').textContent = `Sélectionner et sauvegarder (${todo.length})`;
+  for (const id of ['#rs-save', '#rs-all', '#rs-cancel']) { $(id).hidden = !replSel.on; $(id).disabled = replSel.busy; }
+  $('#rs-save').textContent = replSel.busy ? 'Sauvegarde…' : `Sauvegarder (${n})`;
+  if (!n) $('#rs-save').disabled = true;
+  $('#rs-all').textContent = n === todo.length ? 'Tout décocher' : 'Tout cocher';
+}
+$('#rs-start').addEventListener('click', () => toggleReplSel(true));
+$('#rs-cancel').addEventListener('click', () => toggleReplSel(false));
+$('#rs-save').addEventListener('click', saveReplSel);
+$('#rs-all').addEventListener('click', () => {
+  const todo = unsavedRepls(), all = pickedRepls().length === todo.length;
+  replSel.off = new Set(all ? todo.map((r) => r.id) : []);
+  renderRepls();
+});
+
 function renderRepls() {
   const box = $('#repls');
+  syncReplSel();
+  const todo = replSel.on ? new Set(unsavedRepls()) : null;
   box.replaceChildren(...state.repls.map((r) => {
-    let tag = null;
-    if (r.error) tag = el('span', { class: 'tag err', text: r.error });
-    else if (r.bg.mode !== 'none') tag = el('span', { class: 'tag face-on', text: 'sans fond' });
-    return el('div', { class: 'thumb repl' + (r.ready ? '' : ' pending'), title: r.name },
-      el('button', { class: 'open', 'aria-label': 'Ajuster ' + r.name, disabled: !r.ready, onclick: () => openEditor(r.id) },
-        r.preview || r.thumb ? el('img', { src: r.preview || r.thumb, alt: r.name }) : null),
+    const can = todo && todo.has(r), picked = can && !replSel.off.has(r.id);
+    const img = r.preview || r.thumb ? el('img', { src: r.preview || r.thumb, alt: r.name }) : null;
+    const cls = 'thumb repl' + (r.ready ? '' : ' pending') + (todo ? (can ? ' pickable' + (picked ? ' picked' : '') : ' locked') : '');
+    if (todo) {
+      return el('div', { class: cls, title: r.name },
+        el('button', {
+          class: 'open', disabled: !can || replSel.busy, 'aria-pressed': picked ? 'true' : 'false', 'aria-label': 'Sauvegarder ' + r.name,
+          onclick: () => { if (picked) replSel.off.add(r.id); else replSel.off.delete(r.id); renderRepls(); },
+        }, img),
+        libItem(r.hash) ? el('span', { class: 'edit-hint', text: 'Déjà gardée' }) : null,
+        replCaption(r));
+    }
+    const tag = r.error ? el('span', { class: 'tag err', text: r.error }) : null;
+    return el('div', { class: cls, title: r.name },
+      el('button', { class: 'open', 'aria-label': 'Ajuster ' + r.name, disabled: !r.ready, onclick: () => openEditor(r.id) }, img),
       r.ready && !r.error ? el('span', { class: 'edit-hint', text: 'Ajuster' }) : null,
       tag,
+      replCaption(r),
       el('button', { class: 'x', 'aria-label': 'Retirer ' + r.name, text: '×', onclick: () => removeRepl(r.id) }));
   }));
   $('#repl-count').textContent = state.repls.length ? String(state.repls.length) : '';
   $('#repl-hint').hidden = !state.repls.some((r) => r.ready);
+  $('#repl-hint').textContent = replSel.on
+    ? 'Touche les images pour les cocher ou les décocher, puis « Sauvegarder » : elles iront dans la bibliothèque.'
+    : 'Touche une image pour ajuster son cadrage ou retirer son arrière-plan.';
   renderLib();
 }
 
@@ -2270,11 +2334,12 @@ function renderGroups() {
       el('span', { class: 'lbl', text: 'Remplacer par' }),
       state.repls.length
         ? el('div', { class: 'repl-row' },
-            el('button', { class: 'repl-opt' + (!g.replId ? ' on' : ''), text: 'Aucun', onclick: () => { g.replId = null; renderGroups(); scheduleRender(); } }),
+            el('button', { class: 'pick-cell', onclick: () => { g.replId = null; renderGroups(); scheduleRender(); } },
+              el('span', { class: 'repl-opt' + (!g.replId ? ' on' : ''), text: 'Aucun' })),
             state.repls.filter((r) => r.preview || r.thumb).map((r) => el('button', {
-              class: 'repl-opt' + (g.replId === r.id ? ' on' : ''), title: r.name, 'aria-label': 'Remplacer par ' + r.name,
+              class: 'pick-cell', title: r.name, 'aria-label': 'Remplacer par ' + r.name,
               onclick: () => { g.replId = r.id; renderGroups(); scheduleRender(); },
-            }, el('img', { src: r.preview || r.thumb, alt: '' }))),
+            }, el('span', { class: 'repl-opt' + (g.replId === r.id ? ' on' : '') }, el('img', { src: r.preview || r.thumb, alt: '' })), replCaption(r))),
             g.replId ? el('button', { class: 'btn small adjust', text: 'Ajuster l\'image', onclick: () => openEditor(g.replId) }) : null)
         : el('span', { class: 'lbl', text: '— ajoute d\'abord des images de remplacement (étape 1)' }));
     cards.push(el('div', { class: 'group' + (g.replId ? ' has-repl' : '') }, head, el('div', { class: 'faces' }, faces.map(faceButton)), pick));
@@ -2411,7 +2476,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v17', built: '2026-12-18T05:36:30Z' };
+const APP_VERSION = { version: 'pfp-v18', built: '2026-12-19T06:04:08Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

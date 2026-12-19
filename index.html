@@ -149,7 +149,25 @@ progress::-moz-progress-bar { background: var(--accent); }
 .repl-pick { display: grid; gap: 8px; }
 .repl-pick .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .repl-row { display: flex; gap: 8px; overflow-x: auto; padding: 3px; margin: -3px; }
+/* nom / numéro des images de remplacement */
+.cap { display: block; min-width: 0; text-align: center; line-height: 1.2; }
+.cap b, .cap small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap b { font-size: 12px; font-weight: 600; }
+.cap small { font-size: 10px; opacity: .8; }
+.thumb .cap, .lib-use .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 4px; background: rgba(12,13,20,.72); color: #fff; pointer-events: none; }
+.thumb.repl .tag { bottom: 36px; }
+.thumb.pickable::after {
+  content: ""; position: absolute; right: 5px; top: 5px; width: 24px; height: 24px; border-radius: 50%; box-sizing: border-box;
+  border: 2px solid #fff; background: rgba(12,13,20,.45); font: 700 14px/20px var(--font-body); text-align: center; pointer-events: none;
+}
+.thumb.picked::after { content: "✓"; background: var(--accent); color: var(--accent-ink); }
+.thumb.picked { box-shadow: 0 0 0 3px var(--accent); }
+.thumb.pickable:not(.picked) img, .thumb.locked img { opacity: .45; }
+.pick-cell { flex: none; width: 62px; display: grid; gap: 4px; justify-items: center; align-content: start; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.pick-cell .cap { width: 100%; }
+.pick-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 .repl-opt {
+  display: grid; place-items: center; box-sizing: border-box;
   flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; padding: 0; cursor: pointer;
   border: 2px solid var(--line); background: var(--sunken); color: var(--muted); font-size: 11px;
 }
@@ -191,7 +209,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .selbar select { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 12px; max-width: 100%; }
 
 .viewer { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: grid; grid-template-rows: 1fr auto; }
-.viewer .stage { position: relative; min-height: 0; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top, 0px)) 12px 0; }
+.viewer .stage { position: relative; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: max(12px, env(safe-area-inset-top, 0px)) 12px 0; }
 .viewer .stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; -webkit-touch-callout: default; }
 .viewer .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
 .viewer .bar .btn { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.25); }
@@ -236,7 +254,8 @@ footer.foot { color: var(--muted); font-size: 12px; }
 .lib-use:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .lib-use img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lib-item.on .lib-use { outline: 2px solid var(--accent); outline-offset: -2px; }
-.lib-use .tag { position: absolute; left: 4px; bottom: 4px; padding: 2px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font: 500 10px/1.4 var(--font-mono); }
+.lib-list > .pane-hint { grid-column: 1 / -1; }
+.lib-use .tag { position: absolute; left: 4px; top: 4px; padding: 2px 6px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font: 500 10px/1.4 var(--font-mono); }
 .lib-name { border: 0; background: transparent; font-size: 13px; padding: 3px 4px; border-radius: 6px; min-width: 0; width: 100%; color: var(--ink); text-overflow: ellipsis; }
 .lib-name:hover, .lib-name:focus { background: var(--sunken); }
 .lib-item .x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--scrim); color: #fff; font-size: 14px; line-height: 24px; cursor: pointer; padding: 0; }
@@ -295,8 +314,8 @@ footer.foot { color: var(--muted); font-size: 12px; }
 .viewer .range-row output { color: #fff; }
 .viewer .fx-add { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: rgba(255,255,255,.85); font-size: 13px; }
 .viewer .fx-add-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.viewer .fx-add-opt { width: 48px; height: 48px; padding: 0; border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: #222; overflow: hidden; cursor: pointer; }
-.viewer .fx-add-opt:hover, .viewer .fx-add-opt:focus-visible { border-color: var(--accent); }
+.viewer .fx-add-opt { display: block; box-sizing: border-box; width: 48px; height: 48px; padding: 0; border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: #222; overflow: hidden; cursor: pointer; }
+.viewer .pick-cell:hover .fx-add-opt, .viewer .pick-cell:focus-visible .fx-add-opt { border-color: var(--accent); }
 .viewer .fx-add-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .viewer .bar .btn.danger { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
 .viewer .bar .btn.icon { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
@@ -355,6 +374,12 @@ footer.foot { color: var(--muted); font-size: 12px; }
           <select id="auto-model" class="pill-select"></select>
         </div>
         <p class="pane-hint" id="repl-hint" hidden>Touche une image pour ajuster son cadrage ou retirer son arrière-plan.</p>
+        <div class="toolbar" id="repl-sel" hidden>
+          <button class="btn small primary" id="rs-start">Sélectionner et sauvegarder</button>
+          <button class="btn small primary" id="rs-save" hidden>Sauvegarder</button>
+          <button class="btn small" id="rs-all" hidden>Tout décocher</button>
+          <button class="btn small" id="rs-cancel" hidden>Annuler</button>
+        </div>
         <div class="thumbs" id="repls"></div>
         <div class="lib" id="lib">
           <h4>Bibliothèque <span class="count" id="lib-count"></span></h4>
