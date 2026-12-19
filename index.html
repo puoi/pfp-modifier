@@ -234,7 +234,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .fx-ui .btn output { font-size: 12px; font-variant-numeric: tabular-nums; }
 .fx-ui .btn:disabled { opacity: 1; color: rgba(255,255,255,.35); }
 .fx-ui .btn.primary { background: #fff; color: #141729; border-color: #fff; }
-.fx-ui .btn.danger { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
+.fx-ui .btn.danger:not(:disabled) { color: #ff8a8a; border-color: rgba(255,120,120,.45); }
 .fx-ui .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .fx-sliders { display: flex; gap: 6px; width: min(100%, 520px); }
 .fx-sliders label { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 999px; background: rgba(20,20,28,.62); color: #fff; font-size: 12px; }
@@ -523,7 +523,7 @@ footer.foot { color: var(--muted); font-size: 12px; }
       </div>
       <div class="fx-row">
         <button class="btn small" id="fx-add">+ Visage</button>
-        <button class="btn small icon fx-lock" id="fx-lock" aria-pressed="false" title="Verrouiller : seule l'image choisie réagit" aria-label="Verrouiller l'image choisie">🔓</button>
+        <button class="btn small icon fx-lock" id="fx-lock" aria-pressed="false" title="Verrouiller l'image à cette position" aria-label="Verrouiller l'image à cette position">🔓</button>
         <span class="fx-group fx-move" id="fx-move" role="group" aria-label="Déplacer l'image" hidden>
           <button class="btn small icon" id="fx-left" title="Déplacer à gauche" aria-label="Déplacer l'image à gauche"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M16 5v14L6 12z"/></svg></button>
           <button class="btn small icon" id="fx-up" title="Déplacer vers le haut" aria-label="Déplacer l'image vers le haut"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M5 16h14L12 6z"/></svg></button>
@@ -538,6 +538,7 @@ footer.foot { color: var(--muted); font-size: 12px; }
     <button role="menuitem" id="fxm-front" title="Avancer d'un cran (devant)" aria-label="Avancer d'un cran (devant)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button>
     <button role="menuitem" id="fxm-back" title="Reculer d'un cran (derrière)" aria-label="Reculer d'un cran (derrière)"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button>
     <button role="menuitem" id="fxm-bottom" title="Mettre à l'arrière-plan" aria-label="Mettre à l'arrière-plan"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h14M12 4v11M7 11l5 5 5-5"/></svg></button>
+    <button role="menuitem" id="fxm-lock" title="Verrouiller / déverrouiller la position" aria-label="Verrouiller ou déverrouiller la position">🔒</button>
     <button role="menuitem" class="danger" id="fxm-del" title="Supprimer" aria-label="Supprimer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
   </div>
   <div class="bar" id="viewer-bar">

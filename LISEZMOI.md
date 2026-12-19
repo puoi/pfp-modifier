@@ -116,8 +116,9 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
    image s'affiche en petit au coin de son cadre, à l'écran seulement.
    **Déplacer sans toucher l'image** : les triangles ◀ ▲ ▼ ▶ en bas (ou les flèches du clavier, Maj = grands pas) ; un appui =
    un petit pas, maintenu = continu. Plus la photo est zoomée (jusqu'à 1000 %), plus le pas est fin.
-   **Verrou** (🔓 / 🔒 en bas) : activé, seule l'image verrouillée (cadre jaune) réagit, tout le reste déplace ou zoome la
-   photo. Sans image choisie, le prochain toucher en verrouille une ; un appui long sur une autre lui passe le verrou.
+   **Verrou** (🔓 / 🔒 en bas ou dans le menu de l'appui long) : fige l'image choisie à sa place (position, taille, angle).
+   Elle ne réagit plus aux gestes : glisser dessus déplace la photo, et une image libre qu'elle chevauche reste attrapable.
+   Touche-la puis 🔒 pour la déverrouiller.
    **Visage non détecté** : « + Visage » (ou le bouton « + Visage » sous une photo sans visage) puis choisis l'image ;
    elle se pose au centre de la vue, à régler comme les autres. Elle rejoint la personne qui a déjà cette image
    (sinon une nouvelle personne).

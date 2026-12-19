@@ -726,9 +726,7 @@ function closeViewer() {
 /* ---------- Ajustement visage par visage sur la photo finale ---------- */
 const fx = { on: false, base: null, k: 1, sel: null, pointers: new Map(), mode: null, moved: false, view: { z: 1, x: 0, y: 0 },
   undo: [], redo: [], pushed: false, sliding: false, wheelT: 0, hold: null, start: null,
-  fit: 1, dpr: 1, tap: null, lock: false };
-// Verrou : seule l'image verrouillée réagit aux gestes, tout le reste déplace / zoome la photo. Choix retenu sur l'appareil.
-try { fx.lock = localStorage.getItem('pfp-fx-lock') === '1'; } catch (e) { /* stockage indisponible */ }
+  fit: 1, dpr: 1, tap: null };
 const FX_HIST = 100, FX_HOLD_MS = 500;
 const FX_ZMAX = 10, FX_ZMIN = 0.5;
 const FX_MARGIN = 0.15; // on peut amener au centre de l'écran tout point de la photo, et un peu au-delà des bords
@@ -811,7 +809,7 @@ function fxSnap() {
   const gids = new Set(faces.map((f) => f.groupId));
   return {
     pid, count: viewer.photo.faceCount,
-    faces: faces.map((f) => ({ f, adj: f.adj ? { ...f.adj } : null, z: f.z, groupId: f.groupId })),
+    faces: faces.map((f) => ({ f, adj: f.adj ? { ...f.adj } : null, z: f.z, locked: !!f.locked, groupId: f.groupId })),
     groups: state.groups.filter((g) => gids.has(g.id)),
   };
 }
@@ -826,7 +824,7 @@ function fxApply(s) {
   const p = state.photos.find((x) => x.id === s.pid);
   if (!p) return;
   const before = state.faces.filter((f) => f.photoId === s.pid).length;
-  for (const it of s.faces) { it.f.adj = it.adj ? { ...it.adj } : null; it.f.z = it.z; it.f.groupId = it.groupId; }
+  for (const it of s.faces) { it.f.adj = it.adj ? { ...it.adj } : null; it.f.z = it.z; it.f.locked = it.locked; it.f.groupId = it.groupId; }
   state.faces = state.faces.filter((f) => f.photoId !== s.pid).concat(s.faces.map((it) => it.f));
   for (const g of s.groups) if (!state.groups.includes(g)) state.groups.push(g);
   cleanupGroups();
@@ -852,7 +850,7 @@ function fxRestack(f, dir) {
 }
 // Corbeille : un visage ajouté à la main est retiré ; un visage détecté retrouve son visage d'origine
 function fxDelete(f) {
-  if (!f) return;
+  if (!f || f.locked) return;
   if (!f.manual && fadjOf(f).hidden) return;
   fxPush();
   fxCloseMenu();
@@ -871,7 +869,8 @@ function fxOpenMenu(f, x, y) {
   const m = $('#fx-menu'), list = fxFaces(), i = list.indexOf(f);
   $('#fxm-top').disabled = $('#fxm-front').disabled = i < 0 || i === list.length - 1;
   $('#fxm-bottom').disabled = $('#fxm-back').disabled = i <= 0;
-  $('#fxm-del').disabled = !f.manual && fadjOf(f).hidden;
+  $('#fxm-del').disabled = f.locked || (!f.manual && fadjOf(f).hidden);
+  $('#fxm-lock').textContent = f.locked ? '🔓' : '🔒'; // ce que fera le bouton
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight, pad = 8;
   let top = y - h - 18;
@@ -946,8 +945,9 @@ function drawFxName(ctx, f, g, u) {
   const r = replFor(f), c = replLabel(r), size = 11 * u, pad = 4 * u, room = Math.max(g.s - 4 * u, 34 * u);
   ctx.font = `600 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   const fits = (t) => ctx.measureText(t).width + 2 * pad <= room;
-  let t = c.sub ? `${c.sub} ${c.main}` : c.main;
-  if (!fits(t)) t = c.main;
+  const lock = f.locked ? '🔒 ' : '', main = lock + c.main;
+  let t = c.sub ? `${lock}${c.sub} ${c.main}` : main;
+  if (!fits(t)) t = main;
   if (!fits(t) && !c.sub) { while (t.length > 1 && !fits(t + '…')) t = t.slice(0, -1); t += '…'; }
   const w = ctx.measureText(t).width + 2 * pad, h = size + 5 * u, x = -g.s / 2 + 2 * u, y = g.s / 2 - h - 2 * u;
   ctx.globalAlpha = 0.65;
@@ -988,22 +988,11 @@ function drawFx() {
     ctx.lineWidth = (sel ? 3 : 1.5) * u;
     ctx.setLineDash(sel ? [] : [6 * u, 5 * u]);
     ctx.strokeStyle = sel ? '#ffd166' : 'rgba(255,255,255,.85)';
-    if (fx.lock && fx.sel && !sel) ctx.globalAlpha = 0.4; // verrouillé : les autres s'effacent un peu
+    if (f.locked && !sel) ctx.globalAlpha = 0.45; // verrouillée : cadre discret, elle ne réagit plus aux gestes
     ctx.strokeRect(-g.s / 2, -g.s / 2, g.s, g.s);
     drawFxName(ctx, f, g, u);
     ctx.restore();
   }
-}
-// Verrou : image réglable sous le doigt. Zone d'au moins 44 px de large pour rester attrapable une fois dézoomé.
-function fxOnSel(pt, k = 0.5) {
-  const g = faceGeom(fx.sel, replFor(fx.sel), fx.k);
-  return Math.hypot(pt.x - g.x, pt.y - g.y) < Math.max(g.s * k, 22 * fxPx());
-}
-const fxTarget = (pt) => (!fx.lock ? fxHit(pt) : fx.sel && fxOnSel(pt) ? fx.sel : null);
-function fxLockTo(f) {
-  fx.sel = f; syncFx(); drawFx();
-  if (navigator.vibrate) navigator.vibrate(12);
-  toast('🔒 ' + baseName(replFor(f).name));
 }
 // Déplace l'image choisie de px pixels à l'écran : plus on zoome, plus c'est fin.
 const FX_DIRS = { left: [-1, 0], up: [0, -1], down: [0, 1], right: [1, 0] };
@@ -1033,17 +1022,23 @@ function wireNudge(btn, dir) {
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
   btn.addEventListener('click', (e) => { if (!e.detail && fx.sel) { fxPush(); fxNudge(dir, 2); } }); // activé au clavier
 }
+// Verrou : fige l'image choisie à sa place (position, taille, angle) ; les gestes la traversent.
 function fxToggleLock() {
-  fx.lock = !fx.lock;
-  try { localStorage.setItem('pfp-fx-lock', fx.lock ? '1' : '0'); } catch (e) { /* stockage indisponible */ }
+  const f = fx.sel;
+  if (!f) return;
+  fxPush();
+  f.locked = !f.locked;
   fxCloseMenu(); syncFx(); drawFx();
-  toast(!fx.lock ? '🔓 Toutes les images réagissent' : fx.sel ? '🔒 ' + baseName(replFor(fx.sel).name) : '🔒 Touche l\'image à verrouiller');
+  toast((f.locked ? '🔒 Position verrouillée : ' : '🔓 Déverrouillée : ') + baseName(replFor(f).name));
 }
 function syncFx() {
   const f = fx.sel, a = f ? fadjOf(f) : null;
   $('#fx-controls').hidden = $('#fx-move').hidden = !f;
-  $('#fx-lock').textContent = fx.lock ? '🔒' : '🔓';
-  $('#fx-lock').setAttribute('aria-pressed', fx.lock ? 'true' : 'false');
+  const locked = !!(f && f.locked);
+  $('#fx-lock').hidden = !f;
+  $('#fx-lock').textContent = locked ? '🔒' : '🔓';
+  $('#fx-lock').setAttribute('aria-pressed', locked ? 'true' : 'false');
+  for (const id of ['size', 'rot', 'flip', 'reset', 'del', 'hide', ...Object.keys(FX_DIRS)]) $('#fx-' + id).disabled = locked;
   syncFxHist();
   if (!f) return;
   const list = fxFaces(), i = list.indexOf(f);
@@ -1077,14 +1072,15 @@ function fxPoint(e) {
   return { x: s.x / fxS() + v.x, y: s.y / fxS() + v.y };
 }
 function fxHit(pt) {
-  let best = null, bd = Infinity, top = null;
+  // une image verrouillée laisse passer le doigt vers une image libre qu'elle chevauche
+  let best = null, bd = Infinity, top = null, lockedTop = null;
   for (const f of fxFaces()) { // du fond vers le devant
     const g = faceGeom(f, replFor(f), fx.k);
     const d = Math.hypot(pt.x - g.x, pt.y - g.y);
-    if (d < g.s * 0.45) top = f;
+    if (d < g.s * 0.45) { if (f.locked) lockedTop = f; else top = f; }
     if (d < g.s * 0.6 && d < bd) { bd = d; best = f; }
   }
-  return top || best;
+  return top || lockedTop || best;
 }
 async function finishFx() {
   const p = viewer.photo;
@@ -1117,36 +1113,28 @@ async function finishFx() {
     fx.pointers.set(e.pointerId, { ...pt, s: fxScreen(e) });
     if (fx.pointers.size === 1) {
       // Le premier doigt décide : sur un visage = régler ce visage, ailleurs = zoomer / se déplacer dans la photo.
-      const hit = fxTarget(pt);
+      // Une image verrouillée ne bouge pas : glisser dessus déplace la photo, un simple toucher la choisit.
+      const on = fxHit(pt), hit = on && !on.locked ? on : null;
       fx.mode = hit ? 'face' : 'view';
-      fx.tap = fx.lock && !hit ? fxHit(pt) : null; // autre image, pendant un verrouillage
-      const other = fx.tap;
+      fx.tap = hit ? null : on;
       fx.moved = false; fx.pushed = false;
       fx.start = { x: e.clientX, y: e.clientY };
       fxCloseMenu();
       if (hit && hit !== fx.sel) { fx.sel = hit; syncFx(); drawFx(); }
       // maintenir le doigt sur une image (sans bouger) ouvre le menu
       fxCancelHold();
-      if (hit) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxOpenMenu(hit, fx.start.x, fx.start.y); }, FX_HOLD_MS);
-      // verrouillé : l'appui long sur une autre image lui passe le verrou
-      else if (other) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxLockTo(other); }, FX_HOLD_MS);
+      if (on) fx.hold = setTimeout(() => { fx.hold = null; fx.mode = 'menu'; fxOpenMenu(on, fx.start.x, fx.start.y); }, FX_HOLD_MS);
     } else {
       fxCancelHold();
       if (fx.mode === 'menu') fx.mode = null;
-      // petit visage verrouillé, pincé de part et d'autre : c'est lui qu'on règle
-      if (fx.mode === 'view' && fx.lock && fx.sel && !fx.moved && fx.pointers.size === 2) {
-        const [a, b] = [...fx.pointers.values()];
-        if (fxOnSel({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 0.6)) fx.mode = 'face';
-      }
     }
   });
   cv.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (!fx.base || fx.mode === 'menu') return; // appui long déjà traité
-    const pt = fxPoint(e), hit = fxTarget(pt), other = fx.lock && !hit ? fxHit(pt) : null;
+    const hit = fxHit(fxPoint(e));
     fxCancelHold();
     if (hit) { fx.mode = 'menu'; fxOpenMenu(hit, e.clientX, e.clientY); }
-    else if (other) { fx.mode = 'menu'; fxLockTo(other); }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!fx.pointers.has(e.pointerId)) return;
@@ -1199,10 +1187,9 @@ async function finishFx() {
     fx.pointers.delete(e.pointerId);
     fxCancelHold();
     if (fx.pointers.size) return;
-    // simple toucher (sans glisser) hors d'un visage : désélectionne ; verrou en attente : choisit l'image à verrouiller
+    // simple toucher (sans glisser) hors d'un visage : désélectionne ; sur une image verrouillée : la choisit
     if (fx.mode === 'view' && !fx.moved && t === 'pointerup') {
-      if (fx.lock) { if (!fx.sel && fx.tap) fxLockTo(fx.tap); }
-      else if (fx.sel) { fx.sel = null; syncFx(); drawFx(); }
+      if (fx.sel !== fx.tap) { fx.sel = fx.tap; syncFx(); drawFx(); }
     }
     fx.mode = null; fx.tap = null;
     $('#viewer').classList.remove('fx-moving');
@@ -1210,9 +1197,9 @@ async function finishFx() {
   cv.addEventListener('wheel', (e) => {
     if (!fx.base) return;
     e.preventDefault();
-    const hit = fxTarget(fxPoint(e));
+    const hit = fxHit(fxPoint(e));
     // molette sur le visage sélectionné = sa taille ; ailleurs (ou pincement du trackpad) = zoom de la photo
-    if (hit && hit === fx.sel && !e.ctrlKey) {
+    if (hit && hit === fx.sel && !hit.locked && !e.ctrlKey) {
       if (Date.now() - fx.wheelT > 600) fxPush(); // un coup de molette continu = une seule étape à annuler
       fx.wheelT = Date.now();
       editAdj(fx.sel, (a) => { a.k *= Math.exp(-e.deltaY * 0.0015); });
@@ -1235,6 +1222,7 @@ async function finishFx() {
     $('#fxm-' + id).addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, dir); });
   }
   $('#fx-lock').addEventListener('click', fxToggleLock);
+  $('#fxm-lock').addEventListener('click', fxToggleLock);
   for (const dir of Object.keys(FX_DIRS)) wireNudge($('#fx-' + dir), dir);
   $('#fx-undo').addEventListener('click', fxUndo);
   $('#fx-redo').addEventListener('click', fxRedo);
@@ -2567,6 +2555,7 @@ document.addEventListener('keydown', (e) => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && fx.sel && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); fxDelete(fx.sel); return; }
     if (/^Arrow/.test(e.key) && fx.sel && !mod && e.target.tagName !== 'INPUT') { // Maj = grands pas
       e.preventDefault();
+      if (fx.sel.locked) return;
       if (!e.repeat) fxPush();
       fxNudge(e.key.slice(5).toLowerCase(), e.shiftKey ? 10 : 2);
       return;
@@ -2596,7 +2585,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v20', built: '2026-12-19T12:30:17Z' };
+const APP_VERSION = { version: 'pfp-v21', built: '2026-12-19T12:44:31Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
