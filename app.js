@@ -730,7 +730,7 @@ const fx = { on: false, base: null, k: 1, sel: null, pointers: new Map(), mode: 
 // Verrou : seule l'image verrouillée réagit aux gestes, tout le reste déplace / zoome la photo. Choix retenu sur l'appareil.
 try { fx.lock = localStorage.getItem('pfp-fx-lock') === '1'; } catch (e) { /* stockage indisponible */ }
 const FX_HIST = 100, FX_HOLD_MS = 500;
-const FX_ZMAX = 6, FX_ZMIN = 0.5;
+const FX_ZMAX = 10, FX_ZMIN = 0.5;
 const FX_MARGIN = 0.15; // on peut amener au centre de l'écran tout point de la photo, et un peu au-delà des bords
 // Le canvas occupe tout l'écran. Un point b de la photo (px de fx.base) s'affiche en (b - view) * fxS(), en px canvas ;
 // z = 1 : la photo entière tient à l'écran (fx.fit = échelle correspondante).
@@ -1005,6 +1005,34 @@ function fxLockTo(f) {
   if (navigator.vibrate) navigator.vibrate(12);
   toast('🔒 ' + baseName(replFor(f).name));
 }
+// Déplace l'image choisie de px pixels à l'écran : plus on zoome, plus c'est fin.
+const FX_DIRS = { left: [-1, 0], up: [0, -1], down: [0, 1], right: [1, 0] };
+function fxNudge(dir, px) {
+  const f = fx.sel, [x, y] = FX_DIRS[dir], d = (px * fxPx()) / (Math.max(f.box.w, f.box.h) * fx.k);
+  editAdj(f, (a) => { a.dx += x * d; a.dy += y * d; });
+}
+// Un appui = un petit pas ; maintenu = déplacement continu qui accélère. Le tout compte pour une seule étape à annuler.
+function wireNudge(btn, dir) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button || !fx.sel) return;
+    stop();
+    try { btn.setPointerCapture(e.pointerId); } catch (err) { /* pointeur déjà relâché */ }
+    const f = fx.sel;
+    let n = 0;
+    fxCloseMenu(); fxPush(); fxNudge(dir, 2);
+    const tick = () => {
+      if (!fx.on || fx.sel !== f) { stop(); return; }
+      fxNudge(dir, Math.min(8, 2 + n++ / 8));
+      timer = setTimeout(tick, 33);
+    };
+    timer = setTimeout(tick, 350);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => btn.addEventListener(t, stop));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('click', (e) => { if (!e.detail && fx.sel) { fxPush(); fxNudge(dir, 2); } }); // activé au clavier
+}
 function fxToggleLock() {
   fx.lock = !fx.lock;
   try { localStorage.setItem('pfp-fx-lock', fx.lock ? '1' : '0'); } catch (e) { /* stockage indisponible */ }
@@ -1013,7 +1041,7 @@ function fxToggleLock() {
 }
 function syncFx() {
   const f = fx.sel, a = f ? fadjOf(f) : null;
-  $('#fx-controls').hidden = !f;
+  $('#fx-controls').hidden = $('#fx-move').hidden = !f;
   $('#fx-lock').textContent = fx.lock ? '🔒' : '🔓';
   $('#fx-lock').setAttribute('aria-pressed', fx.lock ? 'true' : 'false');
   syncFxHist();
@@ -1207,6 +1235,7 @@ async function finishFx() {
     $('#fxm-' + id).addEventListener('click', () => { fxCloseMenu(); if (fx.sel) fxRestack(fx.sel, dir); });
   }
   $('#fx-lock').addEventListener('click', fxToggleLock);
+  for (const dir of Object.keys(FX_DIRS)) wireNudge($('#fx-' + dir), dir);
   $('#fx-undo').addEventListener('click', fxUndo);
   $('#fx-redo').addEventListener('click', fxRedo);
   $('#fxm-del').addEventListener('click', () => fxDelete(fx.sel));
@@ -2536,6 +2565,12 @@ document.addEventListener('keydown', (e) => {
     if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); fxRedo(); return; }
     if (mod && k === 'z') { e.preventDefault(); fxUndo(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && fx.sel && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); fxDelete(fx.sel); return; }
+    if (/^Arrow/.test(e.key) && fx.sel && !mod && e.target.tagName !== 'INPUT') { // Maj = grands pas
+      e.preventDefault();
+      if (!e.repeat) fxPush();
+      fxNudge(e.key.slice(5).toLowerCase(), e.shiftKey ? 10 : 2);
+      return;
+    }
     if (e.key === 'Escape' && !$('#fx-menu').hidden) { fxCloseMenu(); return; }
   }
   if (e.key !== 'Escape') return;
@@ -2561,7 +2596,7 @@ renderAll();
 
 /* ---------- Version affichée et vérification de mise à jour ---------- */
 // Mis à jour par nouvelle-version.py à chaque publication (avec sw.js et version.json).
-const APP_VERSION = { version: 'pfp-v19', built: '2026-12-19T11:57:22Z' };
+const APP_VERSION = { version: 'pfp-v20', built: '2026-12-19T12:30:17Z' };
 const fmtBuilt = (iso) => {
   const d = new Date(iso);
   return isNaN(d) ? iso : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

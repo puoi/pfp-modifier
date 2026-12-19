@@ -114,6 +114,8 @@ Index des collections (dans `data/`, à refaire de temps en temps puis publier) 
    un visage à moitié dehors : la partie hors photo est assombrie et sera coupée à l'enregistrement ; « Miroir » pour retourner l'image posée sur ce visage seulement (pratique pour qu'elle regarde du bon côté),
    la photo occupe tout l'écran et les boutons flottent par-dessus (ils s'effacent pendant un geste). Le nom de chaque
    image s'affiche en petit au coin de son cadre, à l'écran seulement.
+   **Déplacer sans toucher l'image** : les triangles ◀ ▲ ▼ ▶ en bas (ou les flèches du clavier, Maj = grands pas) ; un appui =
+   un petit pas, maintenu = continu. Plus la photo est zoomée (jusqu'à 1000 %), plus le pas est fin.
    **Verrou** (🔓 / 🔒 en bas) : activé, seule l'image verrouillée (cadre jaune) réagit, tout le reste déplace ou zoome la
    photo. Sans image choisie, le prochain toucher en verrouille une ; un appui long sur une autre lui passe le verrou.
    **Visage non détecté** : « + Visage » (ou le bouton « + Visage » sous une photo sans visage) puis choisis l'image ;
